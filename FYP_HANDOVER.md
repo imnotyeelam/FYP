@@ -846,7 +846,7 @@ No learning content, validation, progression, rewards, AI backend, teleport, env
 - **Ruin III:** will be an **optional** advanced, independent recursive-programming challenge.
 - **Main story:** Ruin III must **not** be required to complete the main story or to open the Final Portal.
 
-## 28. Unity cloud AI integration (28 November 2026, uncommitted)
+## 28. Unity cloud AI integration (28 November 2026, committed `0350b4a`)
 
 ### Deployed backend checkpoint
 
@@ -990,3 +990,109 @@ The user tested all four challenges in the Unity Editor in **Cloud Mode** with a
 - [ ] Decide on the backend farm-profile observation above before formal evaluation.
 - [ ] Update the outdated Tools/FYP runners listed above.
 - [ ] Keep Render Free's 15-minute spin-down in mind: the first request after a long break triggers a warm-up of up to about 1 minute, during which hints stay local.
+
+## 29. Ruin 1 / Ruin 2 UI layout polish (29 November 2026)
+
+Scope: layout only. No backend, AI logic, validation, rewards, progression, teleport or learning-content change. No font sizes were reduced: every adjusted text renders at its auto-size **maximum**. Fonts are unchanged (Cascadia Mono for code, Vanilla Caramel for fantasy UI). Scene backup: `LocalBackups/UIPolish_20261129/MagicWorld_Development.unity.before`. Before/after screenshots: `LocalBackups/UIPolish_20261129/screenshots/`.
+
+### 1. Bridge Guided Simulation: Finish button
+- **Cause:** `FinishButton` was a child of the panel root, placed at (0.31-0.48, 0.025-0.085). That put it under the diagram, straddling the two columns and lower than the playback row.
+- **Fix:** reparented into `ExecutionDetails` as the **fourth button of the playback row**, in the slot the guide's never-shown `Close` button occupies. The row is re-proportioned so no label shrinks:
+  - Previous 0.050-0.275;
+  - Next 0.290-0.465;
+  - Replay 0.480-0.655;
+  - Finish 0.670-0.950 (primary).
+
+  All buttons share y 0.040-0.120.
+- **Unchanged:** `Ruin01GuidedSimulationUI.finishButton` still references the same object. Finish still appears only at 22/22 and completes the lesson (verified).
+- **Not changed (same layout, out of scope):** `Ruin02GuidedSimulationPanel` and `FarmGuidedSimulationPanel` use the identical old Finish placement; the same fix can be applied there.
+
+### 2. Bridge Challenge (`RecursionPracticePanel`): two-column layout
+- **Cause:** all content was stacked in one 845 px column. A height budget showed about 1,150 px of content for 1,080 px, so spacing could only come from re-proportioning.
+- **Fix:**
+  - The panel is widened from 0.56-1.0 to **0.41-1.0** of the screen. `BridgePracticeCamera` already fits the world viewport to the panel's left edge, so the bridge stays visible on the left (about 787 px at 1920).
+  - It follows the style guide's "wide challenge" reference (the Ruin 2 staff challenge).
+- **Layout:**
+  - **Header:** title 0.940-0.982 and rule 0.931-0.934, padded from the top edge.
+  - **Left column** (0.03-0.49):
+    - code well 0.745-0.915;
+    - state 0.665-0.735;
+    - stack heading 0.630-0.660;
+    - call stack 0.435-0.625;
+    - explanation box 0.130-0.400;
+    - progress 0.035-0.095.
+  - **Right column** (0.52-0.97):
+    - question 0.800-0.915;
+    - answers of 0.110 each with 0.016 gaps (0.676-0.786, 0.550-0.660, 0.424-0.534);
+    - AI feedback box 0.130-0.400, top-aligned with the explanation box.
+  - **Bottom action row** (0.035-0.095): Cast Spell 0.525-0.790, Close 0.805-0.965, away from the panel edge.
+- **Measured at 1920×1080, with a ~300-character Magic Tutor hint (presentation-only test text):**
+  - all labels at maximum size with no overflow;
+  - the longest answer ("Return from 1, then 2, then 3; leave an empty stack") wraps to 3 lines in a 107 px label;
+  - the feedback uses 183 of 266 px.
+
+  1024×768 was also checked: no overflow and all text at maximum.
+
+### 3-4. Wood ribbon banners (fragment toast, reveal message, Harvest Complete, Developer header)
+- **Cause (layout offsets, not alignment):** text was centred on the whole `UI_RibbonWood` rect.
+  - In the sprite (1000×189) the wood board spans rows 8-136. The bottom rows are a shadow lip, so the board's visual centre sits about 10-13 canvas units **above** the rect centre after 9-slicing.
+  - The left nail (x 140) lies in the fixed left cap, but the right nail (x 830) lies in the stretched middle slice. On a wide banner the nails are therefore asymmetric (toast: about 61 units from the left end, 99 from the right), and rect-centred text looks shifted right of the plaque.
+- **Fix:** each text box is fitted to the board face and centred between the nails.
+
+  | Banner | Change |
+  |---|---|
+  | `Canvas/FragmentRewardToast` (shared by Ruin 1 collect, Ruin 2 reveal/collect, Ruin 2 gate messages and the Final Portal locked message) | banner 0.815-0.955 (taller, for two lines); `Message` offsets left/right -18, bottom +38, top -10; line spacing -8 |
+  | `MagicHarvestConsolePanel/CompletionCard/Ribbon` | slice scale (`pixelsPerUnitMultiplier`) 1.5 -> 2.2, matching the toast, so "Harvest Complete!" clears the nails at 34 pt; `Title` offsets 78 / 26 / -92 / -6 |
+  | `DeveloperPanel/Title` | nudged (-8, +9) onto its header ribbon |
+
+- **Two-line messages:** `FragmentRewardToast.Show` now applies a presentation-only `BalanceLines` step. A message that doesn't fit on one line at full size is broken at the space nearest its middle, e.g. "The Fragment of Returning Magic / has appeared in the Ritual Chamber!". Short messages and messages with their own line breaks are unchanged. The timer logic is unchanged.
+- **Measured:**
+  - collect toast: text centre about x 942 vs nail midpoint about 939;
+  - reveal: 2 balanced lines at 36 pt, no overflow, at both 1920×1080 and 1024×768;
+  - Harvest Complete: centre about x 1582 vs nail midpoint about 1580, 34 pt;
+  - Developer header: about 952 vs 951.
+- **Not changed:** `Canvas/Ruin02ReturnLockedMessage` uses the same art, but no script or scene reference drives it (an unused leftover; the gate messages use the shared toast). It was left as it was.
+
+### Validation and notes
+- Play Mode at 1920×1080 (plus 1024×768 for the bridge challenge and the toast), captured with `ScreenCapture`:
+  - bridge guide at 22/22;
+  - bridge challenge at decisions 1 and 6;
+  - collect toast, two-line reveal toast, Harvest Complete card and Developer panel.
+- The bridge challenge was driven with correct answers, plus one wrong answer on decision 1 while AI was unavailable (local hint only, no request sent). The Editor was switched to Local Mode for the pass and back to the user's Cloud Mode afterwards. No AI request was sent.
+- The Console showed 0 errors. `PlayerSettings.runInBackground` was temporarily true for unfocused capture and restored to false.
+- The scene diff contains only RectTransform anchors/offsets, one reparent (`FinishButton`), the ribbon slice scale and the toast line spacing. It also contains `AIFeedbackManager.feedbackTimeoutSeconds: 20`: Unity serializing the field added in section 28, at its default value.
+- **Not tested:** real mouse/keyboard play, the AI hint colour state with a live reply, and a player build.
+
+### Follow-up (29 November 2026): staff/farm Finish, farm notification, console teardown
+
+**1. Guided simulation Finish buttons.** Visibility logic, completion and button references are unchanged (each UI's `finishButton` is the same object). No label shrinks: all render at 28 pt.
+- **Elemental Staff** (`Ruin02GuidedSimulationPanel`): `FinishButton` moved into `ExecutionDetails` as the fourth playback-row button, as on the bridge. Close stays hidden there.
+  - Row x positions: Previous 0.035-0.280, Next 0.292-0.480, Replay 0.492-0.640, Finish 0.652-0.965.
+  - All share y 0.040-0.120. The row spans the explanation box edges.
+- **Magical Farm** (`FarmGuidedSimulationPanel`): this guide shows a working **Close** button, so the row has five controls. At 28 pt they need about 835 px against the 730 px row, so one row would force smaller text.
+  - `FinishButton` moved into `ExecutionDetails` directly **above the row's right end**, x 0.620-0.950 and y 0.130-0.210. Its right edge is aligned with Close.
+  - The checkpoint slider (0.050-0.600) and its label were shortened to make room.
+- **Verified:** Finish appears only at the last checkpoint (28/28, 32/32), and its click completes each lesson and closes the guide.
+
+**2. Farm notification hidden by the Harvest Console.**
+- **Cause:** the shared banner spans 0.18-0.82 of the screen, but while the console is open it covers x 0.67-0.99, with the farm camera rendering into the left 65%. The right part of the banner was behind the console.
+- **Fix (presentation only):** new optional `Ruin02HarvestConsole.notificationBanner`, assigned to `Canvas/FragmentRewardToast`.
+  - On open, the console centres the banner over the farm view (0.02-0.63, never wider than the view). On close, it restores the original anchors.
+  - The same banner art, timer, text and two-line balancing are used.
+- **Verified** with the real completion card (3 correct rows) and the reveal message shown through the same `FragmentRewardToast.Show` call:
+  - the banner is fully visible (x 38-1210), with a 77 px gap before the console (x 1286);
+  - two balanced lines at 36 pt, no overflow;
+  - the console's Close button and card are unobstructed.
+
+**3. Harvest Console `MissingReferenceException` on Play Mode exit.**
+- **Cause:** leaving Play Mode with the console open runs `OnDisable -> ClosePanel()` after sibling objects (panel, camera, `CursorManager`) may already be destroyed.
+- **Fix:** `ClosePanel()` now uses Unity null checks for `aiFeedback`, `panel`, `movement`, `cameraFollow` and its `Camera`, and `CursorManager.Instance`. `aiFeedback?.Cancel()` was replaced, because `?.` bypasses Unity's destroyed-object check. The cursor and lock values are still restored.
+- **Verified:**
+  - Normal Close button: camera rect (0,0,1,1), movement, camera follow and cursor lock all restored to their saved values, and the banner restored to 0.18-0.82.
+  - Exiting Play Mode with the console reopened logged **0 errors, 0 warnings**.
+
+**Scene diff note:** while editing, TMP had switched 16 Ellipsis-mode button labels to Truncate. Vanilla Caramel has no "…" glyph, and TMP makes that switch permanently when an Ellipsis label overflows. They were restored to their saved modes, so `m_overflowMode` is unchanged. The diff still contains seven `m_TextStyleHashCode` updates, which TMP writes when it re-serializes a text component; they have no visual effect.
+
+**Screenshots:** `after_staff_guide_final.png`, `after_farm_guide.png` and `after_farm_card_and_reveal.png` in `LocalBackups/UIPolish_20261129/screenshots/`. The Console showed 0 errors throughout. The Editor was switched to Local Mode for the checks (no AI request was made) and returned to Cloud Mode. `PlayerSettings.runInBackground` was restored to false.
+
+**Not tested:** real mouse/keyboard play, the reveal triggered by actual Staff + Farm completion (the same `Show` call was used), and a player build.

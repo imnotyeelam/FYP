@@ -22,6 +22,10 @@ namespace Fyp.Development.Recursion
         [Tooltip("Floating farm status board; hidden while the console is open, restored on close.")]
         public GameObject statusBoard;
         bool statusBoardBefore;
+        [Tooltip("Optional shared notification banner (Canvas/FragmentRewardToast). Presentation only: while the console is open the banner is centred over the farm view so the console never hides it; restored on close.")]
+        public RectTransform notificationBanner;
+        Vector2 bannerMinBefore, bannerMaxBefore;
+        bool bannerMoved;
         [Tooltip("Console view FOV for a narrow (4:3) split viewport and a wide (16:9) one; interpolated by aspect.")]
         public float narrowAspectFov = 66f, wideAspectFov = 66f;
         public bool IsOpen { get; private set; }
@@ -125,6 +129,7 @@ namespace Fyp.Development.Recursion
             float viewAspect = .65f * Screen.width / Mathf.Max(1f, Screen.height);
             camera.fieldOfView = Mathf.Lerp(narrowAspectFov, wideAspectFov, Mathf.InverseLerp(.65f * 4f / 3f, .65f * 16f / 9f, viewAspect));
             CursorManager.Instance.SetUIOpen(true);
+            KeepNotificationOverFarmView(.65f);
             HidePlayerVisuals();
             if (statusBoard != null) { statusBoardBefore = statusBoard.activeSelf; statusBoard.SetActive(false); }
             panel.SetActive(true);
@@ -241,24 +246,55 @@ namespace Fyp.Development.Recursion
             hiddenRendererStates = null;
         }
 
+        // The console covers the right of the screen and the farm camera renders into the left viewWidth.
+        // Centre the shared banner (same art, timer and text) over that view, never wider than it.
+        void KeepNotificationOverFarmView(float viewWidth)
+        {
+            if (notificationBanner == null || bannerMoved) return;
+            bannerMinBefore = notificationBanner.anchorMin;
+            bannerMaxBefore = notificationBanner.anchorMax;
+            float width = Mathf.Min(bannerMaxBefore.x - bannerMinBefore.x, viewWidth - .04f);
+            float centre = viewWidth * .5f;
+            notificationBanner.anchorMin = new Vector2(centre - width * .5f, bannerMinBefore.y);
+            notificationBanner.anchorMax = new Vector2(centre + width * .5f, bannerMaxBefore.y);
+            bannerMoved = true;
+        }
+
+        void RestoreNotificationBanner()
+        {
+            if (!bannerMoved) return;
+            bannerMoved = false;
+            if (notificationBanner == null) return;
+            notificationBanner.anchorMin = bannerMinBefore;
+            notificationBanner.anchorMax = bannerMaxBefore;
+        }
+
         void ClosePanel()
         {
-            aiFeedback?.Cancel();
+            RestoreNotificationBanner();
+            // Unity's == null (not ?.) also catches objects already destroyed during scene teardown,
+            // e.g. leaving Play Mode with the console open, when OnDisable runs after siblings are gone.
+            if (aiFeedback != null) aiFeedback.Cancel();
             IsOpen = false;
-            panel.SetActive(false);
+            closePending = false;
+            if (panel != null) panel.SetActive(false);
             RestorePlayerVisuals();
             if (statusBoard != null) statusBoard.SetActive(statusBoardBefore);
-            movement.enabled = moveBefore;
-            cameraFollow.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
-            var camera = cameraFollow.GetComponent<Camera>();
-            camera.rect = cameraRect;
-            camera.fieldOfView = cameraFov;
-            cameraFollow.enabled = cameraBefore;
-            CursorManager.Instance.SetUIOpen(false);
+            if (movement != null) movement.enabled = moveBefore;
+            if (cameraFollow != null)
+            {
+                cameraFollow.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
+                if (cameraFollow.TryGetComponent<Camera>(out var camera))
+                {
+                    camera.rect = cameraRect;
+                    camera.fieldOfView = cameraFov;
+                }
+                cameraFollow.enabled = cameraBefore;
+            }
+            if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(false);
             CursorManager.allowCursorLock = allowBefore;
             Cursor.visible = visibleBefore;
             Cursor.lockState = lockBefore;
-            closePending = false;
         }
 
         void OnDisable() { if (IsOpen) ClosePanel(); }
