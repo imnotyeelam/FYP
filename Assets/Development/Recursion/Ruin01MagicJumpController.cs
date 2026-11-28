@@ -229,7 +229,9 @@ namespace Fyp.Development.Recursion
             if (aiFeedback != null)
                 aiFeedback.Request(JumpContext(requested.ToString(),
                         requested < destinations.Length ? "fell short (too few leaps)" : "overshot (too many leaps)",
-                        "Attempt result", $"n = {requested}, leaps performed = {performed}, recursive calls = {calls}"),
+                        // On an overshoot the route caps the leaps at the platform count, so the performed count
+                        // would reveal the answer: report only what the player chose.
+                        "Attempt result", $"n = {requested}, recursive calls = {calls}"),
                     localHint, (text, live) => { if (open && !playing) SetStatus(text); });
             input.Select();
             input.ActivateInputField();
@@ -241,7 +243,8 @@ namespace Fyp.Development.Recursion
                 challengeId = "Ruin01Jump", ruinId = "Ruin01", playerAnswer = answer, errorType = errorType, phase = phase,
                 question = "Choose the starting n so magicJump(n) makes exactly enough leaps to reach the far side.",
                 parameters = parameters, currentStep = attempts,
-                callStack = phase == "Attempt result" ? $"descended magicJump({requested}) to magicJump(0), then {performed} calls returned with a leap; stack now empty" : "(empty)",
+                callStack = phase == "Attempt result" ? $"descended magicJump({requested}) to magicJump(0), then the returning calls made leaps " +
+                    (requested < destinations.Length ? "and the magic stopped short" : "until the spell carried past the safe route") + "; stack now empty" : "(empty)",
                 protectedAnswer = destinations != null ? destinations.Length.ToString() : null };
 
         // Each invocation adds one stack frame. The n=0 frame does not move the player.

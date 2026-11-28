@@ -149,7 +149,7 @@ namespace Fyp.Development.Recursion
                             playerAnswer=picked!=null?picked.Text:answerId,phase=step.Phase.ToString(),currentStep=DecisionNumber,
                             parameters=step.Parameter.HasValue?"n = "+step.Parameter.Value:"no active n",
                             callStack=ChallengeAIFeedback.FormatStack("buildBridge",step.Frames),
-                            errorType="chose an incorrect next execution step",protectedAnswer=correct?.Text},
+                            errorType="chose an incorrect next execution step",protectedAnswer=ProtectedToken(correct?.Text)},
                         result.Feedback,
                         (text,live)=>{if(!open || !incorrect || CurrentDecision==null || CurrentDecision.Id!=questionId)return;feedback=text;Refresh();});
                 }
@@ -158,6 +158,13 @@ namespace Fyp.Development.Recursion
                 Refresh();
             }
             return result;
+        }
+        // Leak filter key (AI context only): the first call in the correct option, e.g. "buildBridge(2)", which a
+        // reply is far more likely to name than the whole option sentence. Options without a call keep their text.
+        static string ProtectedToken(string correct)
+        {
+            var call=System.Text.RegularExpressions.Regex.Match(correct??"",@"[A-Za-z_]\w*\(\s*-?\d+\s*\)");
+            return call.Success?call.Value:correct;
         }
         void Update()
         {

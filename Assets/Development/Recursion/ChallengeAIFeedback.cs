@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.Networking;
+using Fyp.Development.AI;
 
 namespace Fyp.Development.Recursion
 {
@@ -29,11 +30,14 @@ namespace Fyp.Development.Recursion
         public string protectedAnswer;
     }
 
-    public enum ChallengeFeedbackSource { None, Pending, LiveAI, Mock, Reused, Offline, Timeout, HttpError, InvalidResponse, Withheld, LocalOnly }
+    // Appended values only (Unavailable) so existing ordinals stay stable.
+    public enum ChallengeFeedbackSource { None, Pending, LiveAI, Mock, Reused, Offline, Timeout, HttpError, InvalidResponse, Withheld, LocalOnly, Unavailable }
 
     /// <summary>
     /// Routes an already-rejected challenge answer through the established AI feedback pipeline
-    /// (AIFeedbackManager.backendURL -> local backend POST /feedback) with challenge context.
+    /// (AIBackendConfig.FeedbackUrl -> local or cloud POST /feedback) with challenge context.
+    /// When AIBackendStatus says the backend is waking, offline, AI-disabled or lacks an accepted
+    /// participant code, the local hint is used at once and nothing is sent.
     /// The local hint is shown at once and kept as the offline/timeout/leak fallback. AI text never
     /// decides correctness, progression or rewards. Stale replies (newer request, Cancel on close or
     /// advance) are ignored; an identical repeat request reuses the pending/previous reply.
@@ -49,6 +53,7 @@ namespace Fyp.Development.Recursion
         [TextArea] public string objective;
         [Tooltip("Function shown to the player, sent as context (C++ teaching text only).")]
         [TextArea] public string functionCode;
+        [Tooltip("Legacy value kept for serialization only; AIFeedbackManager.feedbackTimeoutSeconds applies to every client.")]
         [Min(1)] public int timeoutSeconds = 12;
 
         const string TutorLabel = "<b>Magic Tutor:</b> ";
@@ -70,6 +75,7 @@ namespace Fyp.Development.Recursion
         public int RequestCount { get; private set; }
         public int ReusedCount { get; private set; }
         public string LastPayload { get; private set; }
+        public string LastUnavailableReason { get; private set; }
 
         /// <summary>Legacy overload kept for existing callers: free-text situation only.</summary>
         public void Request(string situation, string playerAnswer, string localHint, Action<string, bool> apply)
@@ -97,8 +103,15 @@ namespace Fyp.Development.Recursion
                 apply(lastText, true);
                 return;
             }
-            if (manager == null || string.IsNullOrWhiteSpace(manager.backendURL) || !isActiveAndEnabled)
+            if (manager == null || !isActiveAndEnabled)
             { LastSource = ChallengeFeedbackSource.LocalOnly; LastWasLiveAI = false; apply(localHint, false); return; }
+            if (!AIBackendStatus.CanRequestFeedback(out string unavailable))
+            {
+                // Backend not usable right now: local hint immediately, no request, no waiting.
+                LastSource = ChallengeFeedbackSource.Unavailable; LastWasLiveAI = false; LastUnavailableReason = unavailable;
+                apply(localHint + OfflineNote, false);
+                return;
+            }
 
             data.attemptCount = data.attemptCount > 0 ? data.attemptCount : NextAttempt(data);
             Pending = true; pendingKey = key; pendingApply = apply; pendingLocal = localHint;
@@ -145,13 +158,10 @@ namespace Fyp.Development.Recursion
         {
             ChallengeFeedbackSource source;
             string text = null;
-            using (var request = new UnityWebRequest(manager.backendURL, "POST"))
+            using (var request = AIBackendRequests.CreateFeedbackPost(json, manager.feedbackTimeoutSeconds))
             {
-                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
-                request.downloadHandler = new DownloadHandlerBuffer();
-                request.SetRequestHeader("Content-Type", "application/json");
-                request.timeout = timeoutSeconds;
                 yield return request.SendWebRequest();
+                AIBackendStatus.ReportFeedbackResult(request); // 401/429/503/network update the shared gate; never retried
                 if (requestVersion != version) yield break;
                 if (request.result != UnityWebRequest.Result.Success)
                 {

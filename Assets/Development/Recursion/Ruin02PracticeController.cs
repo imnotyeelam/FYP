@@ -146,13 +146,13 @@ namespace Fyp.Development.Recursion
                     // Show the local input hint at once, but still route through the AI pipeline;
                     // the local hint remains the fallback if the backend is unavailable or unusable.
                     message=syntaxHint;pendingFallback=syntaxHint;LastFeedbackSource=Ruin02FeedbackSource.LocalFallback;
-                    if(feedbackClient!=null && feedbackClient.enabled)
+                    if(feedbackClient!=null && feedbackClient.enabled && feedbackClient.Available)
                     {
                         LastFeedbackSource=Ruin02FeedbackSource.Pending;
                         feedbackRoutine=StartCoroutine(RequestFeedback(q,answer,count,feedbackVersion));
                     }
                 }
-                else if(feedbackClient!=null && feedbackClient.enabled)
+                else if(feedbackClient!=null && feedbackClient.enabled && feedbackClient.Available)
                 {
                     message="Generating hint...";LastFeedbackSource=Ruin02FeedbackSource.Pending;
                     feedbackRoutine=StartCoroutine(RequestFeedback(q,answer,count,feedbackVersion));
@@ -204,7 +204,8 @@ namespace Fyp.Development.Recursion
             var request=new Ruin02FeedbackRequest {
                 playerAnswer=answer, currentStep=session.QuestionNumber, currentN=step.Parameter??0,
                 phase=q.Id.Contains(".call.")?"Call":q.Id.Contains(".base.")?"Base Case":"Return",
-                expectedOperation=q.Expected,attemptCount=attempt,
+                // The answer goes only to protectedAnswer (backend leak filter), not to the model-facing expectedOperation.
+                protectedAnswer=q.Expected,attemptCount=attempt,
                 functionCode=string.Join("\n",session.Lesson.Trace.Code),
                 question=q.Prompt,callStack=ChallengeAIFeedback.FormatStack("sealMagic",step.Frames),
                 parameters=step.Parameter.HasValue?"n = "+step.Parameter.Value:"no active n",

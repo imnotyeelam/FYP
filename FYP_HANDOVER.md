@@ -251,6 +251,8 @@ Bridge movement uses independent pose markers and kinematic geometry. Walkable c
 
 ## 11. AI feedback backend and integration
 
+> **Superseded for URLs, timeouts and authentication by section 28 (Unity cloud AI integration, 28 November 2026).** The serialized `backendURL` below is now kept only for serialization; all clients use `AIBackendConfig`.
+
 **Implemented Unity integration:** scene `AIFeedbackManager.backendURL` is `http://127.0.0.1:8000/feedback`. The legacy client posts JSON `{ playerAnswer }`, waits up to 15 seconds, and supplies a local unavailable message on transport failure. It expects a `feedback` string.
 
 Ruin 2's `Ruin02FeedbackClient` references that same manager, with a saved timeout of **8 seconds** (source default 10). It posts `playerAnswer`, `ruinId`, `currentStep`, `currentN`, `phase`, `expectedOperation`, `attemptCount`, and `functionCode`. A live response must include nonempty `feedback` and `source: "openai"`. It classifies offline, HTTP, timeout, malformed/unacceptable JSON, pending, local fallback, and live AI states. Output is trimmed to three sentence ends / roughly 350 characters.
@@ -843,3 +845,148 @@ No learning content, validation, progression, rewards, AI backend, teleport, env
 - **Final Portal:** only restores the portal and triggers the ending story once the two required fragments (Ruin01 and Ruin02) are collected. This matches the existing `requireFinalPortalFragments` rule; no new challenge is planned there.
 - **Ruin III:** will be an **optional** advanced, independent recursive-programming challenge.
 - **Main story:** Ruin III must **not** be required to complete the main story or to open the Final Portal.
+
+## 28. Unity cloud AI integration (28 November 2026, uncommitted)
+
+### Deployed backend checkpoint
+
+| | |
+|---|---|
+| Production URL | `https://broken-portal-ai-backend.onrender.com` (Render Free, Singapore) |
+| Deployed backend commit | `40c0fea` "Prepare restricted database runtime access for Render deployment" (`E:\AIBackend`, `main`) |
+| Live mode | Enabled on Render (`FYP_AI_MOCK=0`); `/health` reports `"ai":"enabled"` |
+| Quotas | Neon PostgreSQL, restricted runtime role `fyp_ai_runtime`; limits 6/min per code, 100 per code, 500/day, 3000 total |
+| Usage so far | 13 paid calls on 2026-11-28: 8 in Phase 3B live validation (P901/P902, 4 each) and 5 in the manual Unity Cloud Mode test (one development code). The automated Unity pass itself made none. |
+| Cold start | One cold `/health` took 22.4 s from Unity (14.8 s for the first live feedback in Phase 3B); warm feedback 2-3 s |
+
+Credentials (OpenAI key, database URL) exist only in the Render dashboard and the ignored `E:\AIBackend\.env` / `.env.runtime`. Unity holds none.
+
+### Configuration architecture
+
+New runtime folder `Assets/Development/AI/` (namespace `Fyp.Development.AI`):
+
+- **`AIBackendConfig`** (static): single source for `LocalBaseUrl` `http://127.0.0.1:8000` and `CloudBaseUrl`; `/feedback` and `/health` are derived from the base URL.
+  - Editor: **Local by default**. Cloud only when chosen for the current Editor session (`SessionState`), so every Editor launch starts Local.
+  - Player builds: **always Cloud** (HTTPS with Unity's default certificate validation; `insecureHttpOption` stays 0).
+  - `AIBackendRequests.CreateFeedbackPost(json, timeout)` builds every feedback POST, and adds `X-Participant-Code` only in Cloud Mode.
+- **`AIParticipantAccess`** (static): in-memory participant code.
+  - API: `SetCode(text)` (returns false for a malformed code), `Clear()`, `HasCode`, `Rejected` (set after a 401) and a `Changed` event.
+  - Normalization matches the backend: hyphens and spaces ignored, O->0, I/L->1.
+  - This is the interface for the future Main Menu entry screen. The code is never logged, serialized or saved.
+- **`AIBackendStatus`** (MonoBehaviour, created automatically per Play session with `DontDestroyOnLoad`):
+  - States `Unknown / Waking / Ready / Offline` (reachability) plus `Enabled / Mock / Disabled` (the `ai` value from `/health`), kept separate.
+  - Startup warm-up: `GET /health` with backoff 2, 4, 8, 15 s... within a 75 s budget, then Offline. Offline retries every 2 -> 4 -> 8 -> 10 min while play is active.
+  - Periodic check every 10 min of **active** play (focused, not paused, input within 5 min). Paused while idle/unfocused; after a break of 5 min or more it warms up again. One request at a time; aborted on quit/destroy.
+  - `CanRequestFeedback(out reason)` is the shared gate. No request is sent when:
+    - the backend is Unknown, Waking or Offline;
+    - AI is disabled;
+    - a 429 pause is running (`Retry-After`, else 10 min) or a 503 pause (5 min);
+    - in Cloud Mode, there is no accepted participant code.
+  - `ReportFeedbackResult(request)`: 401 marks the code rejected; 429/503 start the pause; network errors/timeouts request a health recheck. Feedback is **never retried**.
+- **Clients** all use the config, gate and request builder:
+  - `ChallengeAIFeedback` (bridge, jump, farm);
+  - `Ruin02FeedbackClient` (staff, new `Available` property);
+  - the legacy `AIFeedbackManager.GenerateFeedback`.
+
+  When the gate is closed, the local hint is shown at once and nothing is sent. The source is reported as `ChallengeFeedbackSource.Unavailable` or `Ruin02FeedbackSource.Unavailable` (appended enum values).
+- **Timeout**: the new serialized `AIFeedbackManager.feedbackTimeoutSeconds` = **20** applies to every client. Its default comes from `AIBackendConfig.DefaultFeedbackTimeoutSeconds`.
+  - The old `timeoutSeconds` fields on `ChallengeAIFeedback` (12) and `Ruin02FeedbackClient` (8), and `AIFeedbackManager.backendURL`, remain only for serialization.
+  - No scene file was modified.
+
+Editor-only tools (`Assets/Development/AI/Editor/AIBackendEditorTools.cs`), under **Tools > FYP > AI Backend**:
+- *Use Local Backend (Editor default)* / *Use Cloud Backend (this Editor session)*.
+- *Set Development Access Code...*: a masked field.
+  - It stores an existing development code in `SessionState` for this Editor session only.
+  - The code is loaded at Play start by Editor-only code that is compiled out of builds.
+  - *Clear Development Access Code* removes it.
+- *Log Status* (mode, URLs, state, whether a code is present; never the code) and *Check Health Now (Play Mode)*.
+
+**Cloud Mode with a valid development code sends real feedback, which may be paid inference.** Test Cloud feedback only in an approved live session.
+
+### Request-context review (actual runtime payloads)
+
+All four challenges were driven in Play Mode against a local capture server (mock replies, no OpenAI). 18 wrong answers were captured:
+- Bridge: 6 decisions.
+- Staff: call.4, base.0, absorb.1..4.
+- Farm: rows 1-3.
+- Jump: entry `0`, attempts `4` and `6`.
+
+Challenge IDs, phase, checkpoint (`currentStep`), parameter and stack strings matched the actual state.
+
+| Issue found | Fix (Unity, AI context only) |
+|---|---|
+| Jump overshoot context said `leaps performed = 5` and "5 calls returned with a leap", revealing the required n | `parameters` now give only `n` and the recursive call count; the stack text says the magic stopped short or carried past the safe route |
+| Bridge `protectedAnswer` was the whole option sentence (e.g. "buildBridge(2); the caller keeps n = 3"), so the leak filter only caught verbatim copies | `BridgePracticeController.ProtectedToken` sends the first call in the correct option (`placeStone(3)`, `buildBridge(2)`, `placeStone(2)`, `placeStone(1)`). The two conceptual options without a call keep their text |
+| Staff sent the correct answer as `expectedOperation`, which the backend puts into the **model input** | The controller now sends it only as `protectedAnswer` (leak filter, never shown to the model). `expectedOperation` is empty. The backend's staff leak check uses `protectedAnswer`, so protection is unchanged |
+
+Re-capture confirmed the fixes. Lesson text, validation, progression and rewards were not changed.
+
+**Backend observation (not changed; needs a separate decision):** `server.py` adds each profile's full reference code and objective to the model **instructions**.
+- For the farm, that includes the three blank answers (`n == 0`, `n - 1`, `hasCrop(row, n)`); the bridge and staff objectives describe the full trace.
+- This gives the tutor ground truth, and the rules plus the leak filter guard against disclosure.
+- Possible change: send the farm profile without its reference code and rely on the client's blanked `functionCode`.
+- Leak protection remains **best effort**: a reply can describe the answer without containing it.
+
+The staff base case has `protectedAnswer = "return"`. The backend therefore withholds any staff reply containing "return" (including "returns"), so the local hint shows more often there. This is unchanged from before.
+
+### Validation (no paid requests; cloud quota total still 8)
+
+- Compilation: 0 errors. Console during tests: 0 errors. Warnings came only from the forced HTTP-error and timeout tests.
+- Edit Mode:
+  - URLs per mode are correct; no custom certificate handler.
+  - Local requests never carry the header. Cloud requests carry the 20-character normalized code (only its length was checked).
+  - With no code, Cloud requests carry no header and the gate stays closed. Malformed codes are rejected.
+- Local warm-up: one `/health` in about 1 s, Ready/Mock.
+- Backend down for the whole budget: 7 attempts with backoff and no overlap, then Offline after about 75 s. Play ran at about 110 fps throughout; feedback was local and nothing was sent.
+- Capture-server error modes, each showing the local hint at once with no retry:
+  - offline -> recovered to Ready;
+  - mock reply shown as the Magic Tutor;
+  - 503 -> 5-min pause, next request not sent;
+  - 429 -> 60 s pause from `Retry-After`;
+  - 401;
+  - timeout (3 s test value) -> local hint at 3.0 s and a health recheck;
+  - `/health` AI disabled -> no request.
+- Cloud Mode (Render):
+  - cold `/health` 22.4 s, gameplay advanced 2,386 frames meanwhile, AI enabled;
+  - no code -> local, nothing sent;
+  - deliberately invalid code -> **401** (rejected before quota/OpenAI), then gated as rejected.
+- Progression with the new code paths (direct method calls, mock AI):
+  - Bridge: 6 wrong + 6 correct -> complete at checkpoint 21 (last).
+  - Staff: 6 wrong + 6 correct -> solved, stack 0.
+  - Farm: 3 wrong + 3 correct -> 3/3 rows.
+  - Jump: 4 and 6 fail, 5 completes.
+  - Ruin 1 fragment revealed but **not** collected (tracker count 0); AI granted nothing.
+- Existing Tools/FYP runners all stop on outdated assumptions unrelated to AI, so they were not used as regression evidence:
+  - Bridge Phase C: return-interaction wiring;
+  - Jump J2 and Final Portal P1: "Chomage" font assertions from before the typography upgrade;
+  - Farm H3: E now opens the Harvest Guide first;
+  - Farm H5: hub lock message before single-stone routing;
+  - Rock Navigation: NullReferenceException on retired gateway children.
+
+  These runners need updating separately.
+
+### Manual Cloud Mode test (user, 28 November 2026)
+
+The user tested all four challenges in the Unity Editor in **Cloud Mode** with a development access code: Ruin01Bridge, Ruin01Jump, Ruin02Staff and Ruin02Farm.
+- **Result (user observation):** all four displayed relevant Magic Tutor feedback, and none of the observed replies explicitly gave the complete correct answer.
+- **Console evidence (read afterwards, no new requests):**
+  - `AI backend [Cloud]: Waking (startup)` -> `Ready, AI enabled`.
+  - `Ruin02 feedback: live AI response received`.
+  - `AI backend [Cloud]: Waking (play resumed)`, the resume re-warm-up.
+- **Quota evidence (read-only, runtime role):**
+  - Cloud total went from 8 to **13**; day 2026-11-28 is 13.
+  - A third participant scope reached **5** at 15:56 UTC; P901/P902 are unchanged at 4.
+  - So 5 attempted AI calls were reserved, one per attempt, never refunded.
+- **Unrelated exception seen in that Console session:** one `MissingReferenceException` from `Ruin02HarvestConsole.ClosePanel()`, called from `OnDisable()` (`Ruin02HarvestConsole.cs:248`). `GameObject.SetActive` ran on an already-destroyed panel, which is consistent with leaving Play Mode while the console was open. This file was not changed by the cloud integration; the exception is recorded here, not fixed.
+- **Not verified in that session:** exact per-reply latency, a `withheld` reply, and replies on later attempts.
+
+### Remaining testing requirements
+
+- [x] **Approved live session** (paid): done manually in Cloud Mode as above. It could be repeated for formal evaluation with latency recording and the withheld path.
+- [ ] Guard `Ruin02HarvestConsole.ClosePanel()` against a destroyed panel when exiting Play Mode (separate fix).
+- [ ] **Player build** (Windows standalone): confirm it starts in Cloud Mode, warms up over HTTPS without blocking, falls back to local hints with no code, and that no development code or Editor menu is present.
+- [ ] Main Menu access-code screen (future) calling `AIParticipantAccess.SetCode`, with a "local hints only" path.
+- [ ] Real keyboard/mouse playthrough while the backend is waking, idle for over 5 min, then resumed (periodic/resume checks), and with focus loss.
+- [ ] Decide on the backend farm-profile observation above before formal evaluation.
+- [ ] Update the outdated Tools/FYP runners listed above.
+- [ ] Keep Render Free's 15-minute spin-down in mind: the first request after a long break triggers a warm-up of up to about 1 minute, during which hints stay local.
