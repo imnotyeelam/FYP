@@ -1230,3 +1230,127 @@ The banner art, its centring offsets, padding, the 36 pt font and the 4 s timing
 - 1024x768 check of the cinematic narration and ending panel; audio levels by ear.
 - `Tools/FYP/Final Portal P1` is still outdated and does not know about the sequence.
 - Main-story completion is session-only (no persistence); Main Menu and Ruin 3 remain out of scope.
+
+## 33. Final Portal V03: custom portal models and magical reconstruction (30 November 2026, uncommitted)
+
+The grey placeholder arches (`Arch_03` broken, `Arch_01` complete) are replaced by custom Blender models. The broken portal's upper arch is disassembled into eight real arch stones that float while dormant and fly back into place during the restoration cinematic. Gate, narration, ending story and Continue/recall behaviour are unchanged.
+
+### Asset pipeline (Blender MCP -> FBX -> Unity)
+- **Blender sources (outside the repo):** `E:\FYP_Environment\Blender\`
+  - `BrokenPortal_Prototype_v01.blend`: the first approved model;
+  - `BrokenPortal_Variants_v02.blend`: Broken and Restored variants;
+  - `BrokenPortal_Variants_v03.blend`: the current disassembled Broken Portal, plus the unchanged Restored Portal (hidden collection).
+  - None of these were overwritten by later steps.
+- **FBX exports:** `E:\FYP_Environment\Exports\` (`Portal_Broken_v03.fbx`, `Portal_Restored_v02.fbx`, and the older v01/v02 files). Settings: selection = asset collection only (meshes and empties), FBX scale all, -Z forward / Y up, **Apply Transform** on, flat face normals, no animation.
+- **Unity folder:** `Assets/Development/Environment/PortalPrototype/` (production assets only since section 34).
+  - `Models/Portal_Broken_v03.fbx`: importer material remaps to the shared `M_PortalProto_*` stone, moss, vine and leaf materials and to the dormant runes. No cameras, lights, animation or generated colliders.
+  - `Prefabs/Portal_Broken_V03.prefab` (variant of the FBX) and the reused `Prefabs/Portal_Restored.prefab` (v02, geometry unchanged).
+  - `Materials/`: 4 independent state materials, `M_PortalProto_Rune_{Amber,Blue}_{Dormant,Restored}`.
+  - The earlier experiments (v01 prototype, v02 Broken, test scenes, comparison screenshots) were moved out of the project in section 34.
+- **V03 Broken model contents (6,550 triangles):**
+  - Static parts: `Portal_Pillar_L/R`, `Portal_Threshold`, `Portal_Arch_Springers` (3 stub stones), cracks, runes, moss, vines.
+  - Eight separate stones: `Portal_Float_ArchStone_R1/R2/R3/L2/L3`, `Portal_Float_Keystone`, `Portal_Float_FinialBlock`, `Portal_Float_FinialTip`. Each carries its own attached runes, moss and hanging vines, and its pivot is the stone centre in its repaired pose.
+  - `Portal_FloatingDebris`: one mesh of 19 rocks and 9 crystals.
+  - `Portal_RestoreTargets/RestoreTarget_*`: one empty per stone, at its repaired pose.
+- **Stones match the Restored Portal exactly:** each floating stone is a copy of the Restored Portal's own arch piece, so a stone at its target coincides with the restored geometry.
+- **FBX quirk (important for re-exports):**
+  - Blender's Apply Transform converts only top-level objects, so the `RestoreTarget_*` children import with Blender axes.
+  - `Portal_Broken_V03.prefab` fixes this with one override: `Portal_RestoreTargets` local rotation (-90, 0, 0).
+  - Keep that override after any re-export, or re-export the targets as direct children of the root.
+- **Alignment check:** at the Main Hub transform (rotation 180, scale 1.9), every stone placed on its target matched the Restored prefab's vertices within 0.03 mm. Pillars and threshold are identical between the two variants.
+
+### Main Hub integration (`MagicWorld_Development.unity`)
+- **Backup:** `LocalBackups/FinalPortalV03_20261130/MagicWorld_Development.unity.before` (identical to HEAD b89903a).
+- **New objects** under `MainHub/BrokenPortal`:
+  - `FinalPortal_V03_Broken` (active) and `FinalPortal_V03_Restored` (inactive).
+  - Both have the same root transform: local position 0 (world 86.5, -0.02, 285.6), rotation (0, 180, 0) so the front faces the hub approach, uniform scale 1.9 (about the old arch's 9.5 m width).
+- **Old arch:** `MainHub/BrokenPortal/BrokenPortal` is set inactive and kept for rollback. `CompletePortal` stays inactive. Neither is referenced any more.
+- **References:**
+  - `PortalRestorationController.brokenPortal` / `completePortal` now point to the two V03 objects.
+  - `RestorationFocus` moved to the restored opening centre (86.5, 3.95, 285.6).
+  - `FinalPortalSequence.reconstruction` points to the V03 Broken instance; `flowRadius` changed from 2.3 to 1.6, so the streams stay inside the 4.6 m opening.
+- **Collision:**
+  - Box colliders only on `Portal_Pillar_L/R` (including plinths) and `Portal_Threshold`: in the V03 prefab, and as an instance override on the Restored instance.
+  - The threshold top is 0.21 m, below the player's 0.3 m step offset.
+  - Floating stones and debris have no colliders.
+  - The old arch's MeshCollider is gone with the inactive object.
+
+### Code
+- **New `Assets/Development/Progress/PortalReconstruction.cs`** (presentation only; no input, progression or tracker access):
+  - Dormant levitation: per-stone bob of 0.07 model m and sway of 2.5°, each stone with its own period and phase; the debris bobs and sways slightly.
+  - `BeginSettle()` slows the levitation so each stone keeps its current animated pose.
+  - `ReconstructPhase(phase)` moves the stones to their targets, staggered, with decelerating position, a small lift arc and slerped rotation.
+  - Also: `DissolveDebris()` (shrinks into its centre, then hides), `AwakenRunes()` (MaterialPropertyBlock lerp from dormant to restored rune colours on this instance only) and a `SnapRestored()` fallback.
+  - Phases: 0 = R1, L2 (lower); 1 = R2, L3, R3 (upper); 2 = keystone, finial block, finial tip.
+- **`PortalRestorationController.cs`:**
+  - New `RestoreMagic(bool deferPortalSwap)` and `CompletePortalSwap()`; `RestoreMagic()` still calls the old path, with the same guard and ruin glow.
+  - The swap is once-only (`hasSwapped`). With a deferred swap, the controller waits for `CompletePortalSwap()`, at most `deferredSwapTimeout` (20 s unscaled) after the glow, so the portal can never stay broken.
+- **`FinalPortalSequence.cs`:** with `reconstruction` assigned, the timeline is:
+  1. The levitation settles while the camera glides. The shot is framed from the broken portal's renderer bounds (FOV, aspect and a margin of 1.12), so the highest stones are never cropped.
+  2. Calling: lower stones.
+  3. Returning: `RestoreMagic(true)`, then the upper stones.
+  4. After the blue fragment arrives: the crown stones and the debris dissolve.
+  5. Runes awaken (0.8 s), then `CompletePortalSwap()`.
+  6. "Recursive Magic flows once more." with the existing streams, then the ending.
+  - Each stone arrival plays the existing gold or blue `vfx_Hit` at half scale and a soft Coin Pop (volume 0.35).
+  - Extra coroutines are tracked and stopped on Finish and OnDisable.
+  - Without `reconstruction`, the old behaviour is unchanged.
+- **Unchanged:** `FinalPortalInteraction` and the direct `RestoreMagic()` fallback (which swaps straight to the Restored model without animation). The Ruin01 AND Ruin02 gate, Ruin03 optional, the narration lines, the ending story, Continue Exploring, recall-story, and the legacy quiz kept disabled.
+
+### Validation (Play Mode via Unity MCP, Local AI mode, no AI requests; Developer Panel grants and teleport)
+- **Compile:** clean. Only the two known vendor CS0618 warnings and the MCP WebSocket notice.
+- **Dormant:** stones moved about ±0.13 m world at staggered phases and the debris bobbed; the pillars stay still.
+- **Locked states:**
+  - 0/2 hint and "The portal is still dormant." banner.
+  - 1/2 (Calling only) "Missing: Fragment of Returning Magic".
+  - 2/2 ready hint; Ruin03 absent.
+  - E never restored while locked.
+- **Reconstruction run 1:**
+  - Lower stones began with Calling, upper stones with Returning, then the crown; the debris was gone by about 8.4 s.
+  - All 8 stones were restored, then the swap at 9.26 s with a stone error of 0.00000 m and 0 frames with both models active.
+  - Restoration took 12.3 s (12.85 s in run 3), then the ending panel, with the main story marked complete.
+  - A second `Begin()` while running was refused, and so were `Begin()`/`RestoreMagic()` after completion.
+- **Continue:** movement, camera follow, cursor lock and the camera position were restored; the overlay was hidden; the arch stayed restored with the flow; recall-story reopened the ending and closed again.
+- **Collision:** capsule sweeps through the opening were clear for both variants; side rays hit the pillar colliders.
+- **Robustness:** leaving Play Mode 5 s into the reconstruction logged 0 errors and 0 warnings. The scene was not dirty, and the Edit Mode portal was back at its dormant pose.
+- **Console:** a full run (run 3) logged 0 errors and 0 warnings (only "Ruin1/Ruin02_Gateway magic activated!" and "Magic restored!").
+- **Editor restored:** `PlayerSettings.runInBackground` back to false; AI mode left as found (Local).
+- **Screenshots** in `LocalBackups/FinalPortalV03_20261130/screenshots/`:
+  - `01_hub_locked_0of2.png`, `02_hub_dormant_wide.png`, `03_hub_restored_after_continue.png`;
+  - `seq_01..11_*.png`, timed stages of run 1 (`seq_07` was captured at 8.45 s, not 7.8 s, because of a slow frame).
+
+### Not tested / limitations
+- A physical E press and Tab (interactions were invoked directly), 1024x768, a player build, and audio by ear.
+- The narration strip covers the pillar bases in the cinematic shot (the existing strip position).
+- **Small pops at the swap:**
+  - the part of the left climbing vine that ran over the missing stones (cut in the broken model) reappears;
+  - the broken model's major cracks are replaced by the restored model's subtle ones.
+- `Tools/FYP/Final Portal P1` is still outdated. Its setup check also expects the old `BrokenPortal` / `CompletePortal` objects and would now report them as not wired.
+
+## 34. Final Portal V03 manual acceptance and Git checkpoint (30 November 2026)
+
+- **Manual acceptance (user, 30 November 2026):** the user tested the V03 reconstruction cinematic in Play Mode and accepted the result as satisfactory.
+- **Committed** on `fyp2-claude-development` as "Integrate custom portal assets and magical stone reconstruction cinematic" (previous stable commit `b89903a`). Contents:
+  - the section 33 code: `PortalReconstruction.cs`, `PortalRestorationController.cs`, `FinalPortalSequence.cs`;
+  - the scene changes;
+  - this handover;
+  - the production portal assets with all `.meta` files.
+- **Production assets** (`Assets/Development/Environment/PortalPrototype/`), checked with `AssetDatabase.GetDependencies` on the main scene. Nothing else in the project references this folder.
+  - `Models/Portal_Broken_v03.fbx`, `Models/Portal_Restored_v02.fbx`;
+  - `Prefabs/Portal_Broken_V03.prefab`, `Prefabs/Portal_Restored.prefab`;
+  - `Materials/`: 8 shared materials (`M_PortalProto_Stone_{Warm,Grey,Cool,Mossy,Crack}`, `_Moss`, `_Vine`, `_Leaf`) and 4 rune state materials (`M_PortalProto_Rune_{Amber,Blue}_{Dormant,Restored}`).
+- **Moved out of the project** (unreferenced; with `.meta` files, so they can be restored) to `LocalBackups/PortalPrototype_Experiments_20261130/` (ignored, local only):
+  - `BrokenPortal_Prototype_v01.fbx` and `BrokenPortal_Prototype.prefab`;
+  - `Portal_Broken_v02.fbx` and `Portal_Broken.prefab`;
+  - the v01-tuned `M_PortalProto_Rune_Amber/Blue`;
+  - the two test scenes, with their ground material and Bloom volume;
+  - the `Screenshots/` comparison PNGs.
+  After the move the scene still resolved with 0 missing materials, meshes or scripts, all 8 stones wired, and a clean Console.
+- **Not in the repository:** Blender sources (`E:\FYP_Environment\Blender\`), FBX exports (`E:\FYP_Environment\Exports\`), the scene backup and screenshots (`LocalBackups/FinalPortalV03_20261130/`).
+
+### Remaining limitations (still untested)
+- A physical E/Tab press in an automated pass, 1024x768, a standalone player build, and audio by ear.
+- A complete ordinary playthrough of Ruin 1 and Ruin 2 into the ending without Developer shortcuts.
+- Known small pops at the swap (vine segment, crack lines) and the narration strip covering the pillar bases.
+- `Tools/FYP/Final Portal P1` is outdated (section 33).
+- Main-story completion is session-only. Main Menu and Ruin 3 remain out of scope.

@@ -39,6 +39,19 @@ namespace Fyp.Development.Progress
         public Color callingLight = new Color(1f, .72f, .25f), returningLight = new Color(.3f, .6f, 1f);
         public GameObject callingTrail, returningTrail, callingImpact, returningImpact, restoredAura;
 
+        [Header("V03 reconstruction (optional)")]
+        [Tooltip("Floating stones of the V03 Broken Portal. When set, they rebuild the arch (lower stones with Calling, " +
+                 "upper stones with Returning, then the keystone and crown) and the controller's model swap waits for it.")]
+        public PortalReconstruction reconstruction;
+        [Min(.2f)] public float stoneSeconds = 1.8f;
+        [Min(0f)] public float stoneStagger = .35f;
+        [Min(.2f)] public float crownSeconds = 1.6f;
+        [Min(0f)] public float crownStagger = .45f;
+        [Range(0f, 1f)] public float stoneImpactVolume = .35f;
+        [Range(.05f, 1f)] public float stoneImpactScale = .5f;
+        [Tooltip("Camera margin around the floating stones (1 = tight).")]
+        [Min(1f)] public float framingMargin = 1.12f;
+
         [Header("Audio (optional)")]
         public AudioSource audioSource;
         public AudioClip arrivalClip, endingMusic;
@@ -112,6 +125,8 @@ namespace Fyp.Development.Progress
             float started = Time.unscaledTime;
             LockControl();
             ShowOverlay();
+            // The dormant levitation slows to a stop; each stone keeps its current animated pose.
+            if (reconstruction != null) reconstruction.BeginSettle(.6f);
 
             Vector3 focus = portalFocus != null ? portalFocus.position : restoration.transform.position + Vector3.up * 6f;
             Vector3 toViewer = player != null ? player.position - focus : -Vector3.forward;
@@ -120,6 +135,8 @@ namespace Fyp.Development.Progress
             Vector3 side = Vector3.Cross(Vector3.up, toViewer).normalized;
             Vector3 shotPosition = focus + toViewer * 16f + Vector3.up * 1.5f;
             Quaternion shotRotation = Quaternion.LookRotation(focus + Vector3.down * .5f - shotPosition);
+            // V03: the floating stones reach higher and wider than the arch, so frame all of them.
+            if (reconstruction != null) FrameReconstruction(toViewer, side, out shotPosition, out shotRotation);
 
             // 0-1.6 s: glide to the portal shot while both fragments rise from the player.
             Vector3 origin = (player != null ? player.position : focus + toViewer * 6f) + Vector3.up * 1.6f;
@@ -137,16 +154,34 @@ namespace Fyp.Development.Progress
 
             // ~1.6-3.5 s: Calling (gold) enters the portal while its line is shown.
             StartNarration(callingLine);
+            // V03: as Calling activates, the lower arch stones begin to return.
+            if (reconstruction != null) Track(reconstruction.ReconstructPhase(0, stoneSeconds, stoneStagger, StoneArrived));
             yield return Fly(calling, callingHover, focus, 1.6f, side);
             Arrive(calling, callingImpact, focus);
             yield return Wait(.3f);
 
             // ~3.5-5.7 s: Returning (blue) enters the portal. The existing controller starts the ruin glow
-            // now and performs its once-only broken -> complete arch swap about 2.2 s later.
+            // now and performs its once-only broken -> complete arch swap about 2.2 s later (V03: deferred
+            // until the reconstruction below has finished).
             StartNarration(returningLine);
-            restoration.RestoreMagic();
+            restoration.RestoreMagic(reconstruction != null);
+            if (reconstruction != null) Track(reconstruction.ReconstructPhase(1, stoneSeconds, stoneStagger, StoneArrived));
             yield return Fly(returning, returningHover, focus, 1.6f, -side);
             Arrive(returning, returningImpact, focus);
+
+            if (reconstruction != null)
+            {
+                // The keystone and crown complete the arch while the small debris dissolves into it.
+                yield return Wait(.3f);
+                Track(reconstruction.DissolveDebris(2.2f));
+                yield return reconstruction.ReconstructPhase(2, crownSeconds, crownStagger, StoneArrived);
+                float giveUp = Time.unscaledTime + 6f;
+                while (!reconstruction.AllRestored && Time.unscaledTime < giveUp) yield return null;
+                if (!reconstruction.AllRestored) reconstruction.SnapRestored();
+                yield return reconstruction.AwakenRunes(.8f);
+                // Same root transform as the Restored Portal: the swap has no position jump or overlap.
+                restoration.CompletePortalSwap();
+            }
 
             float waitUntil = Time.unscaledTime + 4f;
             while (restoration.completePortal != null && !restoration.completePortal.activeInHierarchy && Time.unscaledTime < waitUntil)
@@ -270,6 +305,7 @@ namespace Fyp.Development.Progress
 
         void Finish()
         {
+            StopTracked();
             if (audioSource != null) audioSource.Stop();
             foreach (var go in spawned) if (go != null) Destroy(go);
             spawned.Clear();
@@ -416,6 +452,45 @@ namespace Fyp.Development.Progress
 
         GameObject Keep(GameObject go) { if (go != null) spawned.Add(go); return go; }
 
+        // -- V03 reconstruction helpers -------------------------------------------------------
+
+        readonly List<Coroutine> tracked = new List<Coroutine>();
+
+        void Track(IEnumerator work) { if (work != null) tracked.Add(StartCoroutine(work)); }
+
+        void StopTracked()
+        {
+            foreach (var c in tracked) if (c != null) StopCoroutine(c);
+            tracked.Clear();
+        }
+
+        // Small existing impact and a soft Coin Pop as each stone locks into place.
+        void StoneArrived(Vector3 at, int phase)
+        {
+            GameObject impact = phase == 0 ? callingImpact : phase == 1 ? returningImpact : (callingImpact != null ? callingImpact : returningImpact);
+            if (impact != null)
+            {
+                var fx = Keep(Instantiate(impact, at, Quaternion.identity));
+                fx.transform.localScale = Vector3.one * stoneImpactScale;
+            }
+            if (audioSource != null && arrivalClip != null) audioSource.PlayOneShot(arrivalClip, stoneImpactVolume);
+        }
+
+        // Fits the whole disassembled portal (highest and widest floating stones) in the camera view.
+        void FrameReconstruction(Vector3 toViewer, Vector3 side, out Vector3 position, out Quaternion rotation)
+        {
+            Bounds b = reconstruction.WorldBounds();
+            Vector3 e = b.extents;
+            float halfWidth = Mathf.Abs(side.x) * e.x + Mathf.Abs(side.z) * e.z;
+            float halfDepth = Mathf.Abs(toViewer.x) * e.x + Mathf.Abs(toViewer.z) * e.z;
+            float vTan = Mathf.Tan((sequenceCamera != null ? sequenceCamera.fieldOfView : 60f) * .5f * Mathf.Deg2Rad);
+            float hTan = vTan * (sequenceCamera != null ? sequenceCamera.aspect : 16f / 9f);
+            float distance = Mathf.Max(e.y / vTan, halfWidth / hTan) * framingMargin + halfDepth;
+            Vector3 lookAt = b.center;
+            position = lookAt + toViewer * distance + Vector3.up * (e.y * .1f);
+            rotation = Quaternion.LookRotation(lookAt - position);
+        }
+
         static float Smooth(float t) => t * t * (3f - 2f * t);
 
         static IEnumerator Wait(float seconds)
@@ -440,6 +515,7 @@ namespace Fyp.Development.Progress
         void OnDisable()
         {
             if (routine != null) { StopCoroutine(routine); routine = null; }
+            StopTracked();
             if (Current == State.Playing || Current == State.Ending)
             {
                 foreach (var go in spawned) if (go != null) Destroy(go);
