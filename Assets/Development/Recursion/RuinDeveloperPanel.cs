@@ -1,3 +1,4 @@
+using Fyp.Development.Progress;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -27,6 +28,12 @@ namespace Fyp.Development.Recursion
         public Transform farmEntrySpawn;
         public Ruin01MagicJumpController jumpController;
         public InteractionHintManager interactionHints;
+        [Header("Final Portal testing (Editor Play Mode only; session-only progress)")]
+        [Tooltip("Shared fragment tracker. Grants use TryCollect, so repeats never duplicate and Ruin03 is never granted.")]
+        public FragmentProgressTracker fragmentProgress;
+        [Tooltip("Safe spot in front of the Final Portal, outside its E range, so the tester walks up and presses E.")]
+        public Transform finalPortalSpawn;
+        public UnityEngine.UI.Button grantCallingButton, grantReturningButton, grantBothButton, finalPortalButton;
 
         bool open, movementBefore, cameraBefore, controllerBefore, cursorVisibleBefore, cursorAllowedBefore;
         CursorLockMode cursorLockBefore;
@@ -63,6 +70,11 @@ namespace Fyp.Development.Recursion
             unlockJumpButton.onClick.AddListener(UnlockRuin01JumpForTesting);
             farmButton.onClick.AddListener(TeleportToMagicalFarm);
             closeButton.onClick.AddListener(Close);
+            // Optional Final Portal testing section (older scenes without it keep working).
+            if (grantCallingButton != null) grantCallingButton.onClick.AddListener(GrantCallingFragment);
+            if (grantReturningButton != null) grantReturningButton.onClick.AddListener(GrantReturningFragment);
+            if (grantBothButton != null) grantBothButton.onClick.AddListener(GrantBothFragments);
+            if (finalPortalButton != null) finalPortalButton.onClick.AddListener(TeleportToFinalPortal);
 #endif
         }
 
@@ -117,6 +129,25 @@ namespace Fyp.Development.Recursion
         public void TeleportToRuin01JumpStart() => Teleport(ruin01JumpStart, "Ruin 1 JumpStartPoint");
         public void TeleportToRuin02Entry() => Teleport(ruin02EntrySpawn, "Ruin 2 EntrySpawn");
         public void TeleportToMagicalFarm() => Teleport(farmEntrySpawn, "Magical Farm");
+        public void TeleportToFinalPortal() => Teleport(finalPortalSpawn, "the Final Portal. Walk forward and press E");
+
+        public void GrantCallingFragment() => GrantFragments(true, false);
+        public void GrantReturningFragment() => GrantFragments(false, true);
+        public void GrantBothFragments() => GrantFragments(true, true);
+
+        // Testing only: adds tracker fragments for this Play session. It does not complete any ruin
+        // challenge, never grants Ruin03, and never restores the portal or starts the cinematic.
+        void GrantFragments(bool calling, bool returning)
+        {
+#if UNITY_EDITOR
+            if (fragmentProgress == null || !CanUseShortcut()) return;
+            bool added = false;
+            if (calling) added |= fragmentProgress.TryCollect(FragmentProgressTracker.Ruin01);
+            if (returning) added |= fragmentProgress.TryCollect(FragmentProgressTracker.Ruin02);
+            statusText.text = (added ? "Debug grant (this Play session)." : "Already granted.") +
+                " Final Portal fragments " + fragmentProgress.FinalPortalProgress + ".";
+#endif
+        }
 
         public void UnlockRuin01JumpForTesting()
         {
@@ -211,6 +242,10 @@ namespace Fyp.Development.Recursion
             if (unlockJumpButton != null) unlockJumpButton.onClick.RemoveListener(UnlockRuin01JumpForTesting);
             if (farmButton != null) farmButton.onClick.RemoveListener(TeleportToMagicalFarm);
             if (closeButton != null) closeButton.onClick.RemoveListener(Close);
+            if (grantCallingButton != null) grantCallingButton.onClick.RemoveListener(GrantCallingFragment);
+            if (grantReturningButton != null) grantReturningButton.onClick.RemoveListener(GrantReturningFragment);
+            if (grantBothButton != null) grantBothButton.onClick.RemoveListener(GrantBothFragments);
+            if (finalPortalButton != null) finalPortalButton.onClick.RemoveListener(TeleportToFinalPortal);
 #endif
         }
     }

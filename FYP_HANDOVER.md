@@ -1096,3 +1096,137 @@ Scope: layout only. No backend, AI logic, validation, rewards, progression, tele
 **Screenshots:** `after_staff_guide_final.png`, `after_farm_guide.png` and `after_farm_card_and_reveal.png` in `LocalBackups/UIPolish_20261129/screenshots/`. The Console showed 0 errors throughout. The Editor was switched to Local Mode for the checks (no AI request was made) and returned to Cloud Mode. `PlayerSettings.runInBackground` was restored to false.
 
 **Not tested:** real mouse/keyboard play, the reveal triggered by actual Staff + Farm completion (the same `Show` call was used), and a player build.
+
+## 30. Final Portal restoration and ending story (29 November 2026, uncommitted)
+
+This supersedes the "Final Portal ends at the arch swap / no ending" notes in sections 13-14. The Final Portal **restores the world's Recursive Magic**: it is not travel and not a coding challenge.
+
+### Behaviour
+- **Gate unchanged:** Ruin01 AND Ruin02 only (`HasFinalPortalFragments`). Ruin03 never counts and is never required. `PortalRestorationController.RestoreMagic()` keeps its guard and its once-only broken -> complete arch swap. The legacy quiz (`challengePanel`) stays unassigned and `PortalInteraction` stays disabled.
+- **Locked:**
+  - Hint: "Final Portal | Fragments Restored: X / 2 / Press [E] for requirements".
+  - E shows the shared banner as two lines with explicit breaks (the count is not repeated; the prompt already shows it). Updated in section 31:
+    - none: "The portal is still dormant. / Collect both magic fragments.";
+    - Calling only: "Missing: Fragment of Returning Magic / Complete Ruin II.";
+    - Returning only: "Missing: Fragment of Calling / Complete Ruin I.".
+- **Ready:** hint "Final Portal | Fragments Restored: 2 / 2 / Press [E] to Restore the Portal".
+- **Restoration** (`FinalPortalSequence.Begin()`, about 8.7 s, unscaled time):
+  1. **Control lock and prompts:** player movement and `CameraFollow` are disabled. Legacy E behaviours (`RuinEntrance`, `PortalInteraction`, `KnowledgeInteractable`) are suspended. Shared prompts stay hidden because `Canvas/FinalPortalOverlay` is a registered `InteractionHintManager.modalPanels` entry; the cursor stays locked.
+  2. **Fragments rise (0-1.6 s):** the camera glides to a shot of the arch while the gold Fragment of Calling and the blue Fragment of Returning rise from the player.
+  3. **Calling (about 1.6-3.5 s):** "Calling restored." The gold fragment, with an orange spell trail, flies into the arch: orange impact plus Coin Pop.
+  4. **Returning (about 3.5-5.7 s):** "Returning restored." `RestoreMagic()` is called, so the hub ruins glow (Ruin 1 amber, Ruin 2 gateway blue). The blue fragment flies in: blue impact plus Coin Pop. The arch swap happens about 2.2 s later.
+  5. **Restored (about 5.7-8.7 s):** "Recursive Magic flows once more." Gold and blue impacts fire, a gold and a blue stream begin circling inside the arch, and gentle music fades in.
+- **Ending panel** (parchment, Vanilla Caramel): title "Recursive Magic Restored", gold/blue fragment chips, the story text, "Main story complete. The world is yours to explore." and a **Continue Exploring** button. Esc or Enter also continue.
+  - When the panel opens, `FragmentProgressTracker.MarkMainStoryCompleted()` sets `IsMainStoryCompleted` and raises `MainStoryCompleted`. This is session-only: there is no persistence.
+- **After Continue:** controls, camera and cursor are restored and the player stays in the Main Hub. No exit is forced.
+  - The arch stays restored, and the gold and blue streams keep circling as the lasting restored state.
+  - The portal hint becomes "Recursive Magic restored / Press [E] to recall the story", which reopens the ending without replaying the restoration.
+- **Safety:** if `FinalPortalInteraction.sequence` is unassigned or `Begin()` refuses, E falls back to the previous direct `RestoreMagic()`. Leaving Play Mode mid-sequence restores controls and the cursor (`OnDisable`).
+
+### Fragment identity
+- New project materials (vendor `BaseMaterial_Orange` untouched), assigned as overrides on the fragment prefab instances:
+  - `Assets/Development/Progress/Materials/FYP_Fragment_Calling.mat`: URP Lit, amber base (1, 0.58, 0.10), emission enabled. Used by `Diamondo_FragmentOfCalling`.
+  - `FYP_Fragment_Returning.mat`: blue (0.18, 0.44, 1). Used by `FragmentOfReturningMagic`, whose `FragmentGlow` light changed from amber to blue.
+- `RuinGlow.glowColor`: `Ruin1` cyan -> amber, `Ruin02_Gateway` magenta -> blue. `Ruin03_Gateway` is unchanged.
+- The sequence reuses the same mesh and materials, with GabrielAguiar `vfx_Projectile_Spell01Orange` / `Spell02Blue` trails (vendor movement scripts removed from the runtime copies) and the matching `vfx_Hit_*` impacts.
+
+### Files and scene objects
+- **New:** `Assets/Development/Progress/FinalPortalSequence.cs` and the two materials above.
+- **Changed:**
+  - `FinalPortalInteraction.cs`: optional `sequence` field, new hints and toast text, and the recall-story state.
+  - `FragmentProgressTracker.cs`: main-story completion flag and event.
+- **Scene:**
+  - `PortalRestorationManager` gains `FinalPortalSequence` and an `AudioSource` (2D).
+  - `MainHub/BrokenPortal/RestorationFocus` is the arch centre.
+  - `Canvas/FinalPortalOverlay` holds `Narration` (dark strip plus 48 pt bold Parchment line) and `EndingPanel` (dim, parchment `Panel`, `Title`, `HeaderRule`, `CallingChip`, `ReturningChip`, `Story`, `Footer`, `ContinueButton`).
+  - The overlay is appended to `InteractionHintManager.modalPanels` (now 14).
+- **Assets used:**
+  - `Coin Pop.wav` and `Guitar-Gentle.wav` (Bamao).
+  - `FX_Portal_01` was not used (legacy shader).
+  - `VFX_FW01_LootSparkle` was tried and removed (it rendered as white quads).
+- **Backup:** `LocalBackups/FinalPortal_20261129/MagicWorld_Development.unity.before`. Screenshots are in `LocalBackups/FinalPortal_20261129/screenshots/`.
+
+### Validation (Play Mode, 1920x1080, Local AI mode, no AI requests)
+Fragments were added to the tracker directly for these checks; the real collection paths were validated in earlier passes.
+- **Locked:** 0/2 and 1/2 show the correct hints and banners, and E does not restore. Ruin01 + Ruin03 still reports 1/2 and stays locked.
+- **Ready:** Ruin01 + Ruin02 (Ruin03 absent) shows the ready hint, and E starts the sequence.
+- **During the sequence:**
+  - movement and camera follow are off, prompts are hidden, `CanSharedInteract` is false and the cursor is locked;
+  - the narration lines appear in order;
+  - the arch swaps (broken off, complete on) before the third line;
+  - the restoration lasted **8.7 s**, with the ending fully shown at about 9.3-9.5 s.
+- **Ending:** the main story is marked complete without Ruin03.
+- **Continue:** movement, camera follow, cursor lock and the camera are restored, the overlay is hidden, the arch stays restored and the flow persists. Recall-story reopens the ending, and closing it again restores control.
+- **Robustness:** leaving Play Mode mid-sequence logged 0 errors and 0 warnings, and the saved scene still has the broken arch and the inactive overlay.
+- **Console:** 0 errors throughout. `PlayerSettings.runInBackground` was restored to false and the Editor returned to Cloud Mode.
+
+### Not tested / limitations
+- A real keyboard E press through `InteractionHintManager` (interactions were invoked directly).
+- A complete ordinary playthrough of both ruins into the ending, 1024x768, and a player build.
+- Audio levels were not checked by ear.
+- `Tools/FYP/Final Portal P1` is still outdated (section 28) and does not know about the sequence.
+- Main-story completion is in memory only (no save system). The Main Menu and Ruin 3 are out of scope; Ruin 3 remains optional.
+
+## 31. Final Portal developer testing shortcuts and shorter locked banner (29 November 2026, uncommitted)
+
+### Developer Panel: Final Portal Testing
+The existing `RuinDeveloperPanel` had teleports and a jump unlock, but no fragment grants or Final Portal teleport. It now has a **FINAL PORTAL TESTING | SESSION ONLY** section with four buttons.
+- **Layout:** the panel grew from 500 to 750 px tall. Existing elements keep their pixel positions, and the new buttons are copies of the existing paper buttons.
+
+| Button | Effect |
+|---|---|
+| Grant Calling Fragment | `FragmentProgressTracker.TryCollect("Ruin01")` |
+| Grant Returning Fragment | `TryCollect("Ruin02")` |
+| Grant Both Fragments (2/2) | Both of the above |
+| Teleport to Final Portal | Uses the panel's existing teleport to `MainHub/FinalPortalTestSpawn` (86.5, 0, 278), facing the arch. The panel then closes. |
+
+- **Grant safety:**
+  - `TryCollect` ignores repeats, so the count never duplicates; a repeat shows "Already granted".
+  - Ruin03 is never granted.
+  - No ruin challenge is completed: the bridge, jump, staff and farm state are untouched.
+- **Portal and controls:** the portal is not restored and the cinematic is not started. The test spawn is 7.6 m from the portal, outside its 5 m E range, so the tester walks forward and presses E. Movement, camera follow, cursor and character controller are restored by the panel's existing close logic.
+- **Editor only:** the new methods are inside `#if UNITY_EDITOR`, and the component already disables itself and hides its panel in player builds (`Awake`). Progress lives only in the in-memory tracker, so restarting Play Mode resets it.
+- **New serialized fields on `RuinDeveloperPanel`:** `fragmentProgress`, `finalPortalSpawn`, and `grantCallingButton` / `grantReturningButton` / `grantBothButton` / `finalPortalButton`. All are optional, so older setups still work.
+
+**How to use:** enter Play Mode in the Editor and press **Tab** (when no other panel is open) to open Developer Mode.
+1. Click **Grant Both Fragments (2/2)**, or the individual grants to test the locked messages.
+2. Click **Teleport to Final Portal**.
+3. Walk forward until the prompt shows "Press [E] to Restore the Portal", then press **E**.
+
+### Shorter locked banner
+`FinalPortalInteraction` now shows two-line messages with explicit `\n`, so `BalanceLines` leaves them unchanged. The fragment count is no longer repeated.
+- none: "The portal is still dormant.\nCollect both magic fragments."
+- Calling only: "Missing: Fragment of Returning Magic\nComplete Ruin II."
+- Returning only: "Missing: Fragment of Calling\nComplete Ruin I."
+
+The banner art, its centring offsets, padding, the 36 pt font and the 4 s timing are unchanged.
+
+### Validation (Play Mode, Local AI mode, no AI requests)
+- **Grants:**
+  - Grant Calling clicked twice: count 1, a single collect event, "Already granted" on the repeat.
+  - Grant Both: count 2, Ruin03 false; clicking again keeps 2.
+  - Grant Returning alone, in a fresh session: only Ruin02.
+  - Ruin 1 challenge not solved, bridge not complete, Ruin 2 not revealed, staff not solved, main story not completed.
+- **Teleport:**
+  - Player at the spawn, 7.6 m from the portal; movement, camera follow, character controller and cursor lock restored; panel closed.
+  - Restoration not started (broken arch on, complete off, sequence Idle).
+  - After moving 3.2 m forward, the prompt showed "Final Portal | Fragments Restored: 2 / 2 / Press [E] to Restore the Portal". E was left for manual testing.
+- **Play Mode restart:** tracker count back to 0.
+- **Banners:** all three messages are 2 lines at 36 pt with no overflow, at 1920x1080 (text width 503, 621 and 464 of 934) and at 1024x768 (of 809), inside the board.
+- **Console:** 0 project errors (only the MCP bridge's WebSocket notice).
+- **Screenshots:** `dev_panel.png`, `toast_*_1920.png` / `toast_*_1024.png` and `devtest_ready_in_range.png` in `LocalBackups/FinalPortal_20261129/screenshots/`. Scene backup: `LocalBackups/FinalPortalDevTools_20261129/`.
+
+**Not tested:** opening the panel with a real Tab key press and a physical E press (both left for manual testing), and a player build.
+
+## 32. Final Portal manual acceptance and commit (29 November 2026)
+
+- **Manual acceptance (user, 28 November 2026):** the user tested the Final Portal in Play Mode with the Developer Panel shortcuts (fragment grants and Teleport to Final Portal, then a physical E press) and accepted the result as satisfactory. This covers the locked banners, the restoration cinematic, the ending panel, Continue Exploring and recall-story.
+- **Committed:** sections 30 and 31 (restoration cinematic and ending story, main-story completion and recall-story, gold Calling / blue Returning fragment materials, Editor-only Final Portal testing shortcuts, shortened locked messages, scene changes and handover) are committed on `fyp2-claude-development` as "Implement final portal restoration, ending story and editor testing tools". The previous stable commit is `dd19d18`.
+- **Not committed:** `LocalBackups/` (scene backups and screenshots) remains ignored and local only.
+
+### Remaining limitations (still untested)
+- A complete ordinary playthrough of Ruin 1 and Ruin 2 into the ending without Developer shortcuts.
+- A standalone player build (including confirming the Developer Panel is absent).
+- 1024x768 check of the cinematic narration and ending panel; audio levels by ear.
+- `Tools/FYP/Final Portal P1` is still outdated and does not know about the sequence.
+- Main-story completion is session-only (no persistence); Main Menu and Ruin 3 remain out of scope.

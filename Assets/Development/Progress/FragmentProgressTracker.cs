@@ -14,6 +14,19 @@ namespace Fyp.Development.Progress
         readonly HashSet<string> collected = new HashSet<string>(StringComparer.Ordinal);
         public event Action<string> FragmentCollected;
         public event Action AllFragmentsCollected;
+        /// <summary>Raised once when the Final Portal restoration ending has been reached (Ruin01 + Ruin02 only).</summary>
+        public event Action MainStoryCompleted;
+
+        /// <summary>Main story = both Final Portal fragments restored and the ending shown. Ruin03 is optional and never required.</summary>
+        public bool IsMainStoryCompleted { get; private set; }
+
+        public bool MarkMainStoryCompleted()
+        {
+            if (IsMainStoryCompleted || !HasFinalPortalFragments) return false;
+            IsMainStoryCompleted = true;
+            MainStoryCompleted?.Invoke();
+            return true;
+        }
 
         public int CollectedCount => collected.Count;
         public bool AllThreeCollected => collected.Count == 3;
