@@ -1354,3 +1354,53 @@ The grey placeholder arches (`Arch_03` broken, `Arch_01` complete) are replaced 
 - Known small pops at the swap (vine segment, crack lines) and the narration strip covering the pillar bases.
 - `Tools/FYP/Final Portal P1` is outdated (section 33).
 - Main-story completion is session-only. Main Menu and Ruin 3 remain out of scope.
+
+## 35. Environment Phase 2A: Main Hub blockout (5 December 2026, uncommitted)
+
+**Planning:**
+- Phase 1 plan and art direction: `LocalBackups/EnvironmentDesign_Phase1/`.
+- All seven design decisions (D1–D7) were approved on 5 Dec 2026 and are recorded in its `MASTER_ENVIRONMENT_PLAN.md` §9.
+- This phase implemented only D3 and D5. D1, D2 and D6 belong to the atmosphere and audio phase, D4 to the Farm phase, and D7 to dressing.
+
+**Full report:** `LocalBackups/Environment_Phase2A/MAIN_HUB_BLOCKOUT_REPORT.md`, with backups, transform snapshots and diff, removed-tree list, placement table and before/after screenshots.
+
+### Changes
+- **Hub terrain:** the hub TerrainData is shared with `Level1.unity`, so MagicWorld's hub `Terrain` and `TerrainCollider` now use a dedicated copy, `Assets/Development/Environment/MainHub/Terrain/MainHub_TerrainData_Dev.asset`. The original asset is byte-identical, so Level1 is unaffected.
+  - On the copy: 48 pines removed (1,641 → 1,593 instances).
+  - Painted a 4 m meandering main path, 2.5 m spurs to each stone, and a r 11 m plaza paint around (86.5, 281).
+  - No height edits and no detail grass.
+- **Blockout:** 102 `BLK_`/`RSV_` primitives in new groups under `MainHub/Environment`: `SpawnGlade`, `MainPath`, `SkywardShrine`, `TidewellShrine`, `SealedShrine`, `FinalPortalPlaza`, `StoryProps`, `Vegetation`, `Boundaries`.
+  - 35 have box or capsule colliders; none are mesh colliders.
+  - Temporary materials are in `Assets/Development/Environment/MainHub/BlockoutMaterials/`.
+  - Shrine frames stand 6.5 m behind each stone, and nothing is within 5.5 m of a stone.
+  - Plaza: flush rune and border ring segments with no colliders, a low rear wall (≤ 1.2 m), and braziers whose tops are ≤ 1.49 m.
+- **Legacy hub archived (D5):** nine unreferenced roots (`TerrainGroup_0` root, `New Environment`, `Portal`, `Ruin1/2/3`, `FX_Fog_01` x3) were moved under a new inactive root, `_Archived_LegacyHub`.
+  - World transforms are unchanged and nothing was deleted.
+  - Note: the root-level legacy `Ruin1` shares its name with `MainHub/Ruin1`. No code looks either up by name.
+- **Ruin III glow (D3):** `MainHub/Ruin03_Gateway` `RuinGlow.glowColor` is now violet (0.62, 0.48, 1.0). Only the serialized field changed; no materials.
+  - `PortalRestorationController.ruinsToActivate` contains only Ruin1 and Ruin02_Gateway, so this colour is not shown in the current game. The Sealed Shrine accents carry the violet identity.
+- **Untouched:** all gameplay objects, transforms, references, scripts, the portal and its cinematic, other regions, lighting, settings, packages and vendor assets.
+
+### Validation (Play Mode via Unity MCP, Local AI mode, no AI requests)
+- **Clearances:**
+  - spawns and destinations ≥ 3 m;
+  - stones ≥ 5.5 m;
+  - cinematic volume (x 72–101, z 258–292) ≤ 1.5 m;
+  - camera zone (x 80–93, z 258–268) empty;
+  - main sightline and the 6 m follow-camera band clear.
+- **Walkability:** 882 capsule checks found no blockout hits. A CharacterController reached each stone and the portal with no side collisions.
+- **Stones:** E prompts showed for Ruin I/II/III, and all three teleports landed exactly on their destinations.
+- **Final Portal (Developer Panel):** Grant Both, Teleport, then E. The sequence completed in 11.74 s with the restored model swapped in. Continue restored controls and cursor lock.
+- **Console:** 0 errors and 0 warnings.
+- **Transforms:** the before/after snapshot diff shows no gameplay-critical changes. The scene was saved after validation.
+
+### Not tested / next
+- Physical key presses, 1024x768, a player build, and a full playthrough.
+- The real sequence camera sits at (86.31, 8.30, 267.94), at the edge of the protected camera zone. Keep that zone empty in later phases.
+- **Phase 2B** (Blender shrine and plaza kit replacing the `BLK_`/`RSV_` objects at the same transforms) waits for the owner's visual approval. The kit dimensions are in report §11.
+
+### Status decision (5 December 2026)
+- Phase 2A is **preserved as a functional gameplay prototype** in `MagicWorld_Development.unity`. It is **not accepted as the final visual direction.**
+- The planned Phase 2B, which would have dressed this map, is **paused**.
+- The owner chose to rebuild the environment from scratch in a new duplicated scene (proposed name `Assets/Scenes/MagicWorld_V2.unity`). `MagicWorld_Development.unity` stays the stable fallback and the only enabled build scene until a change is explicitly approved.
+- The separation assessment and new hub layout proposals are in `LocalBackups/Environment_V2_Planning/`.
