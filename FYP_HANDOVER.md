@@ -1688,3 +1688,122 @@ All P5 changes are scene-local additions. Shared scripts and prefabs, other scen
 - **Main scene:** `MagicWorld_Development.unity` still uses `CameraFollow`. Adopting the new camera there is a separate, authorised change.
 - **Migration:** gameplay has not been migrated into this scene. The marker transforms under `Markers_PlanningOnly` are the planned anchors.
 - **Next task:** Magic Farm environment redevelopment.
+
+## 40. Magic Farm environment in the production scene (7 December 2026)
+
+**Status:** the environment was visually approved by the owner. **Runtime (Play Mode) validation is still pending**, see below. Gameplay, UI, recursion logic and AI feedback were not migrated, and none of them changed.
+
+### Single-scene architecture (owner requirement)
+
+- **All regions** live in `Assets/Scenes/CozyWoodland_Production.unity`, each under its own root with spatial separation. The regions so far:
+
+  | Region | Root | Origin |
+  |---|---|---|
+  | Main Hub | `CWP_Production` | (0, 0, 0) |
+  | Magic Farm | `Region_MagicFarm` | (1500, 0, 1500) |
+
+- **Planned grid:**
+
+  | Region | Origin |
+  |---|---|
+  | Ruin I | (−1500, 0, 0) |
+  | Ruin II | (1500, 0, 0) |
+  | Ruin III | (0, 0, −1500) |
+
+- **Each region has its own markers:** arrival, return, interaction and simulation-camera markers.
+- **Travel** is a position-based teleport within the one scene.
+- **Still to come:** region-independent lighting, ambience, boundaries and performance management. Region lighting and ambience switching don't exist yet. The farm currently uses the scene's shared sun, sky, fog and post-processing.
+- **Camera range:** hub renderers reach ±269 m and farm renderers 1390–1608 m, a gap of about 1,120 m. The camera's far clip is 700 m, so the regions never see each other.
+
+### Content and pipeline
+
+- **Blender source** (outside the repo):
+  - `E:\FYP_Environment\Blender\MagicFarm_Blockout_F2.blend`;
+  - the build script `E:\FYP_Environment\Scripts\magicfarm_build.py`;
+  - the export script `magicfarm_export_unity.py`, which follows the same conventions as P4: mesh-local FBX, and Blender world matrices mapped with P·M·P⁻¹.
+- **Assets:** `Assets/Development/EnvironmentV2/Production/Region_MagicFarm/`, containing `Data/farm_layout.json`, the manifest, 73 FBX models and prefabs, and 11 materials.
+- **Reuse:** 910 of the 1,020 placements reuse 38 existing hub module prefabs and materials, unedited.
+- **Layout:** natural terrain, a three-row fenced field with south and west gates, and the status board frame. Also:
+  - an open gabled shelter with props;
+  - the harvest workbench;
+  - the guide lectern, visual only;
+  - a Return Stone plinth;
+  - the well and the scarecrow;
+  - an orchard and woodland;
+  - restrained Ruin II blue accents.
+- **Signs:** Magic Farm, Harvest Console, Simulation Guide, and Return to Ritual Chamber. All are editable world-space TextMeshPro.
+- **Builder:** `Region_MagicFarm/Editor/MagicFarmRegionBuilder.cs`. `Build()` replaces only the `Region_MagicFarm` root. **Do not rerun it** on the approved scene without a reason; it would discard manual edits under that root.
+- **Hierarchy under `Region_MagicFarm`:**
+  - `Environment` (permanent scenery);
+  - `Collision` (40 boundary boxes on the Ignore Raycast layer, so the follow camera passes; 29 structure boxes);
+  - `Gameplay_Placeholders`;
+  - `Markers_GameplayMigration`;
+  - `TestOnly`.
+
+### Gameplay migration markers
+
+All positions are region-local; world = local + (1500, 0, 1500).
+
+| Marker | Local position | Notes |
+|---|---|---|
+| `FARM_MK_PlayerArrival` | (0, 0, −11) | Faces +z |
+| `FARM_MK_HarvestConsole` | (−3, 0, −6.5) | |
+| `FARM_MK_GuideStation` | (−7.5, 0, −8.5) | |
+| `FARM_MK_ReturnStone` | (6.5, 0, −10) | |
+| `FARM_MK_StatusBoard` | (0, 3.5, 6) | |
+| `FARM_MK_CoreOrigin` | (0, 0, 0) | The old `Ruin02_MagicalFarm` root |
+| `FARM_MK_SimCamera` | (0, 18.7, −18.6), Euler (45, 0, 0) | Disabled Camera; FOV 52 (16:9) / 66 (4:3); viewport rect x 0–0.65, with the UI in the right 35% |
+| `PlotMarkers/FARM_MK_RowRR_PlotPP` (30) | x = −9.9 + 2.2(P−1); z = −1.8 / 1.0 / 3.8 | |
+
+**Placeholders**, to be replaced or connected by the migration:
+- `HarvestField_Placeholder/Row01..03/Plot01..10/Soil`, each soil block 1.82 × 0.18 × 1.80, with `Carrot` on exactly 15 plots:
+
+  | Row | Plots with a carrot |
+  |---|---|
+  | Row 1 | 1, 3, 4, 7, 9 |
+  | Row 2 | 2, 5, 6, 8, 10 |
+  | Row 3 | 1, 2, 6, 9, 10 |
+
+- `PlotNumber` and `RowLabel` TMP labels.
+- `StatusBoard_Placeholder`: the backdrop plus TMP text.
+- `ReturnStone_Placeholder_VisualOnly`: the hub's MagicRock_02 visual-only treatment with a blue accent.
+
+### Temporary test tools (editor-only; remove or replace during migration)
+
+- **Script:** `Region_MagicFarm/Editor/MagicFarmTestTools.cs`, under `Tools > FYP > Magic Farm (Test Only)`.
+- **Teleport Player to Magic Farm / to Main Hub** (Play Mode only):
+  - moves the existing test player and snaps the camera;
+  - **switches which `CwpFallRecovery` is enabled.** The hub's `P5_Runtime` recovery is unchanged. `TestOnly/FARM_FallRecovery_TestOnly` has its own 40-point boundary, kill height −10 and the arrival fallback. It is disabled at start.
+- **Validate Region:** Edit Mode checks. It writes only to `LocalBackups/MagicFarm_Integration/`.
+
+### Validation (accurate status)
+
+**Edit Mode, automated (passed):**
+- **Dependencies:** 1,020/1,020 instances; no null materials, missing meshes, missing scripts or missing prefabs.
+- **Crops:** 30/30 soil and 15/15 carrots, with the exact distribution.
+- **Simulation camera:** 199 targets with 0 outside the frame and 0 blocked, at both 16:9 and 4:3.
+- **Walking:** a CharacterController flood fill reached 16/16 key destinations, with 0 cells beyond the boundary. 0 of 20 fence pushes got into the field.
+- **Hub:** a YAML comparison against the pre-integration backup shows 0 of 10,120 original documents changed. The only change is `SceneRoots` gaining the new root.
+- **Compile:** no new errors or warnings.
+- **Blender:** the mesh-join warning was a single-object join (a basket without carrots); no model is missing.
+
+**Not yet validated:**
+- **Play Mode teleport, region-aware recovery, and walking and camera feel in the farm.** The MCP bridge disconnected on entering Play, so these have not been run.
+- No player build.
+- No UI check at 1024 × 768 or widescreen; the farm has no UI yet.
+- Checklist: `LocalBackups/MagicFarm_Integration/MAGIC_FARM_INTEGRATION_REPORT.md`.
+
+### Remaining integration requirements
+
+1. A region manager:
+   - each region owns its recovery profile (boundary, kill height, arrival fallback);
+   - only the current region's recovery is active;
+   - teleport clears the safe-position history and seeds it with the arrival point (this needs a small `ClearHistory()` on `CwpFallRecovery`);
+   - recovery never falls back to another region.
+2. Lighting, fog and ambience per region, switched on teleport.
+3. **Gameplay migration:**
+   - connect the existing farm challenge, keeping the hierarchy contract, indexing, distribution, expression gates and return-phase checks unchanged;
+   - connect the status board, the console and guide interactions (E target/priority interfaces and modal registration), and Return Stone routing;
+   - point the simulation camera at `FARM_MK_SimCamera`.
+4. Replace the Return Stone placeholder with the real Ruin II stone. It currently reads dark on the plinth.
+5. **Next task:** Ruin I environment redevelopment (Shattered Bridge and Magic Jump), at (−1500, 0, 0), following the same workflow.
