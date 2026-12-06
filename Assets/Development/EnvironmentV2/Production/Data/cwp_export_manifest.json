@@ -1,0 +1,26 @@
+{
+ "placements": 3416,
+ "modules": 160,
+ "materials": 51,
+ "colliders": 61,
+ "collider_kinds": {
+  "box": 41,
+  "mesh": 20
+ },
+ "markers": 13,
+ "sign_texts": 14,
+ "excluded_from_production_render": [
+  "P1_Waterfall_Pivot",
+  "P2_Shrine_Skyward_Root",
+  "P2_Shrine_Tidewell_Root",
+  "P2_Shrine_Sealed_Root",
+  "P3_Sign_Entrance",
+  "P3_Sign_PlazaSouth",
+  "P3_Sign_PlazaWest",
+  "P3_Sign_PlazaEast",
+  "P3_Sign_PlazaNorth",
+  "P3_Sign_AncientFork"
+ ],
+ "preview_only_objects_not_exported": 120,
+ "placement_tris": 432856
+}

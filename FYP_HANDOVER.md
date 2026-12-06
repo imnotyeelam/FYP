@@ -1555,3 +1555,136 @@ Full report: `LocalBackups/Environment_V2_Phase1B/V2_PHASE1B_REPORT.md`, with a 
 - Address camera obstruction and stutter, and profile in Play Mode and in a build before accepting performance.
 
 **Unchanged by this work:** `MagicWorld_Development.unity`, `MagicWorld_V2.unity`, Build Settings, production gameplay scripts, vendor assets, global URP and project settings, and packages. No paid AI requests were made.
+
+## 39. Cozy Woodland Production P4/P5: Main Hub environment, approved (7 December 2026)
+
+**Status:** the owner approved the Main Hub environment on 7 December 2026, after the manual P5 retest. The owner confirmed the production environment, boundary safety, camera behaviour, bridge collision and water collision as satisfactory. This supersedes the outstanding issues listed in §38, except for those noted under Remaining limitations below.
+
+**Authoritative environment layout:**
+- The saved Unity scene **`Assets/Scenes/CozyWoodland_Production.unity`** is now the source of truth for the environment layout.
+- It is **not** the Blender P3 file and **not** `Data/cwp_layout.json`. The owner made 65 manual placement adjustments in Unity:
+  - 5 stone lanterns, moved 5.5–8.3 m;
+  - 6 undergrowth plants;
+  - the sanctuary entrance apron, rotated 13.8° and moved 3–5 m: 32 flagstones, a rim slab and a moss patch;
+  - the Tidewell apron, 13 flagstones shifted 2.71 m.
+- Nothing was deleted or added.
+- **Do not rerun the P4 builder** (`CozyWoodlandProductionBuilder`). It rebuilds the scene from the JSON and would discard these adjustments.
+- Gameplay still lives in `MagicWorld_Development.unity`. This environment scene is isolated:
+  - not in Build Settings;
+  - no managers, progression, teleport, challenges or AI clients;
+  - a test-only player using the unmodified `PlayerMovement` and `PlayerAnimation`.
+
+### P4: production assembly (6 December 2026)
+
+**Export:** the P3 Blender environment (`E:\FYP_Environment\Blender\CozyWoodland_Production_P3.blend`, outside the repository and unchanged) was exported with the §38 pipeline into `Assets/Development/EnvironmentV2/Production/`:
+
+| Folder | Contents |
+|---|---|
+| `Models/Modules` | 160 FBX |
+| `Models/Collision` | 20 collision FBX |
+| `Prefabs/Modules` | 160 render-only prefabs |
+| `Materials` | 55 URP/Lit materials, skybox and accent copies |
+| `Settings` | Scene-local post-processing volume |
+| `Terrain` | Collider-only walkable heightfield |
+| `Data` | Layout, materials, collision, markers, signs and paths JSON, plus the export manifest and validation |
+
+**Scene:** 3,416 placements, matching the JSON exactly.
+- **Final Portal:** a visual-only `Portal_Broken_V03` instance at scale 1.9, with its reconstruction script removed on that instance only and its 3 structural colliders kept.
+- **Teleport stones:** three accent `MagicRock_02` instances.
+- **Signage:** 14 TextMeshPro sign labels.
+- **Lighting and water:** scene-local lighting, fog and volume; static transparent water.
+
+**Collision:** 616 colliders. Highlights:
+- A new walkable TerrainCollider heightfield (p95 alignment 0.018 m). It replaces the P1 proxy, which is kept but disabled.
+- Shrine and pillar proxies.
+- 331 tree capsules.
+- 211 convex rock and ruin colliders.
+- No colliders on grass or plants.
+
+**Validation:** Edit Mode route walks to all three shrine stones, the Ancient Tree and the dais. Full report: `LocalBackups/CozyWoodland_Production_P4/P4_ASSEMBLY_REPORT.md` (ignored, local only).
+
+### P5: boundary, camera and collision fixes (7 December 2026)
+
+All P5 changes are scene-local additions. Shared scripts and prefabs, other scenes, Build Settings, and URP and physics settings are unchanged.
+
+**Boundary:**
+- **Cause:** `P1_COL_Boundary_Wall` is a one-sided, zero-thickness mesh with all its faces pointing outward. The CharacterController ignores back faces, so the player walked out through it.
+- **Fix:** `Collision/P5_Boundary_Containment`, 98 two-sided BoxColliders, each 2 m thick, overlapping, and at least 6.3 m above the ground inside. The old wall is kept.
+
+**Camera:**
+- **Cause:** `CameraFollow` has no collision, and at its minimum pitch it sits about 0.55 m below the player's feet.
+- **Fix:** a new scene-local `Runtime/CwpThirdPersonCamera.cs` on the Main Camera. `CameraFollow` is kept but disabled, and the component itself is unmodified.
+  - Same controls and defaults as before.
+  - SphereCast obstruction, plus a back-cast for one-sided meshes.
+  - Moves in immediately and eases back out over 0.25 s.
+  - Ground clearance of at least 0.35 m.
+  - Pivot height smoothing only.
+  - Snaps on teleport or re-enable.
+  - `ignoredColliders` holds the invisible water-edge blockers.
+
+**Fall recovery:** `Runtime/CwpFallRecovery.cs` on `CWP_Production/P5_Runtime`.
+- Keeps a ring buffer of verified safe positions.
+- Triggers below y −10 or more than 1 m outside the boundary outline.
+- Restores the player with the CharacterController toggled off and on, calls `PlayerMovement.ResetVerticalVelocity()`, and snaps the camera.
+- Never reloads the scene or touches progression.
+- Exposes a `Recovered` event.
+
+**Bridge:**
+- **Cause:** all 80 faces of `P1_COL_Bridge_Rails` point west. The player could leave the deck through the west rail, and enter the east rail from the bank.
+- **Fix:** `Collision/P5_Bridge_Blockers`:
+  - 8 two-sided boxes on the measured, 3.8°-skewed rail lines, from the stream bed to the rail top;
+  - 4 closures joining them to the existing bank blockers.
+- The dry bank beside the bridge stays walkable.
+
+**Water:**
+- **Causes:** the plunge pool's west edge at the waterfall foot had no blocker; the adjacent blocker stretch (0.8 m) could be stepped over; and the spring pool on the waterfall hill was unblocked.
+- **Fix:** `Collision/P5_Stream_Blockers`, an 11-box chain on the measured water edge and a 9-box ring around the spring pool.
+
+**Editor tools** (Tools > FYP > Cozy Woodland P5; editor-only):
+- `Editor/CozyWoodlandP5Tools.cs` and `Editor/CozyWoodlandP5GapFixes.cs`, each with Apply and Validate.
+- Apply rebuilds only the `P5_*` objects. **Do not rerun it** on the approved scene without a reason.
+- If the main P5 Apply is ever rerun, run the gap-fix Apply afterwards: the main Apply resets the camera's ignore list.
+
+**Edit Mode validation:**
+- All 7,731 transforms other than `P5_*` are unchanged.
+- **Boundary:** 2,136 rays with 0 missed; 196 CharacterController walks with 0 escapes.
+- **Camera, across the map:** 79,980 poses; under the ground 0, against 17.4% for `CameraFollow`.
+- **Bridge and water reachability flood-fill** (the gap boxes compared off and on):
+
+  | Check | Before | After |
+  |---|---|---|
+  | Deck-to-rail runs that left the deck | 9 of 18 | 0 |
+  | Walks from the bank into the rails | 3 | 0 |
+  | Reachable cells in the plunge pool | 26 | 0 |
+  | Reachable cells in the spring pool | 1 | 0 |
+  | Camera problems at the 546 reachable positions around the bridge | — | 0 |
+
+- **Routes:** all walkable.
+
+**Reports** (ignored, local only): `LocalBackups/CozyWoodland_Production_P5/`.
+- `P5_TECHNICAL_REPORT.md`, `P5_MANUAL_RETEST_CHECKLIST.md` and the validation outputs.
+- The pre-P5 scene backup and the transform snapshot.
+
+**Manual acceptance:** the owner completed the P5 manual retest in Play Mode and accepted it. The automated checks above were Edit Mode only, because the Unity MCP bridge disconnects on entering Play.
+
+### Remaining limitations
+
+- **Tidewell rill cascade** (about x −36, z −15): one ankle-deep reachable cell. Out of scope and unchanged.
+- **Canopies** have no colliders, so the camera passes through foliage. This is intended.
+- `P1_Plant_0039` floats 0.11 m above the ground; it's a cosmetic leftover of the owner's placement.
+- **Performance:**
+  - The owner's single sample: 135 FPS, 7.4 ms, 1,875 batches, 566 SetPass calls, 1,365 shadow casters.
+  - No optimisation was done, and no Profiler or build measurement has been taken.
+  - A low-risk local option: disable shadow casting on small undergrowth.
+- `CozyWoodlandProductionValidator.cs` has an unused local function warning, CS8321, from P4.
+- The Unity MCP bridge disconnects when entering Play Mode, so automated runtime checks are not possible.
+
+### Future gameplay integration requirements (not started)
+
+- **Teleport stones and portal travel:** after moving the player, call `CwpThirdPersonCamera.SnapToTarget()` (or `ResetBehindTarget()`). Target jumps over 4 m snap automatically.
+- **Cinematic and recursion-simulation cameras:** disable `CwpThirdPersonCamera` while they own the camera. Re-enabling it snaps, and `SetOrientation(yaw, pitch)` restores a view.
+- **The real player rig and managers:** wire the references for `CwpFallRecovery`. Subscribe to `Recovered` to close panels and cancel interactions. Recovery must never grant or reset progression.
+- **Modal UI:** must unlock the cursor, because mouse look only runs while the cursor is locked, as with `CameraFollow`.
+- **Main scene:** `MagicWorld_Development.unity` still uses `CameraFollow`. Adopting the new camera there is a separate, authorised change.
+- **Migration:** gameplay has not been migrated into this scene. The marker transforms under `Markers_PlanningOnly` are the planned anchors.
+- **Next task:** Magic Farm environment redevelopment.
