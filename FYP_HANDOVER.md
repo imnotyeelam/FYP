@@ -1404,3 +1404,60 @@ The grey placeholder arches (`Arch_03` broken, `Arch_01` complete) are replaced 
 - The planned Phase 2B, which would have dressed this map, is **paused**.
 - The owner chose to rebuild the environment from scratch in a new duplicated scene (proposed name `Assets/Scenes/MagicWorld_V2.unity`). `MagicWorld_Development.unity` stays the stable fallback and the only enabled build scene until a change is explicitly approved.
 - The separation assessment and new hub layout proposals are in `LocalBackups/Environment_V2_Planning/`.
+
+## 36. Environment V2 Phase 1: Sanctuary Basin foundation (5 December 2026, uncommitted)
+
+Approved decisions V2-1 to V2-6 (Layout A; duplicate the scene; remove the old hub scenery from V2 only; hub near the origin; validate in Play Mode first; TriForge recovery). Full report: `LocalBackups/Environment_V2_Phase1/V2_PHASE1_REPORT.md`, with screenshots, `proposed_anchor_transforms.tsv` and `environment_placements.tsv`.
+
+- **New scene `Assets/Scenes/MagicWorld_V2.unity`**, created by asset copy from `MagicWorld_Development.unity`. All references are preserved and the original is byte-identical. Build settings are unchanged (only the original is enabled).
+  - Removed from V2 only: the old hub terrain, mountains, `Environment` (Phase 2A blockout), `DevelopmentEnvironment` and `_Archived_LegacyHub`.
+  - V2 `MainHub` keeps only the gameplay anchors, still at their old coordinates, on a temporary floor `TEMP_LegacyAnchorFloor_RemoveAfterMigration`.
+- **New environment root `V2_Environment`:**
+  - **Terrain:** `SanctuaryBasin_Terrain`, using new TerrainData `Assets/Development/EnvironmentV2/Terrain/SanctuaryBasin_TerrainData.asset`. 240 x 240 m at world x -120..120, z -420..-180; heights 6–49 m.
+  - **Landform:** an irregular cliff-ringed basin, a south pass that dead-ends behind the spawn, a central dais (+9.6), the Skyward terrace NW (+13.5, parapet), a Tidewell pond NE (wading depth) with a waterfall placeholder, and a Sealed hollow grove SW.
+  - **Containment:** a natural cliff-foot step, pass walls and four invisible perimeter walls.
+  - **Dressing:** 879 terrain trees, rim crags, a mountain skyline, floating rocks, landmarks, and shrine massing from existing assets.
+  - **Preview portal:** a visual-only copy of V03 with scripts and colliders stripped.
+  - **Markers:** non-interactive markers for every proposed anchor transform, plus the r 24 cinematic clearance ring.
+- **V2-owned assets** (vendor assets untouched): six terrain-layer copies with larger tiles; nine materials (placeholders, markers, and leaf and plant copies without the pack's cyan distance fade); five prefab variants (ancient trees with a trunk capsule instead of convex hulls, and bushes).
+- **Validation (Play Mode, Local AI, no AI requests):**
+  - path gradients ≤ 11.4° (one ring point 12.4°);
+  - flood fill: 14/14 key locations reachable, and 0 reachable cells outside the basin;
+  - runtime walks along every route passed, and climb-out attempts were blocked;
+  - cinematic circle within +0.7 m, with no trees within 30 m;
+  - V2 old-anchor E prompt and teleport OK;
+  - Console: 0 errors.
+- **TriForge:** a local Baidu Netdisk copy exists (v1.0.1 and v1.0.2 `.unitypackage`), but there is no Asset Store account download, so it was **not imported** pending licence confirmation (Package Manager › My Assets).
+- **Open item:** 51 `Assets/Development/FW01_URP/Materials/*.mat` files were unintentionally re-serialized by an asset save after a read-only load, which cleared their missing-texture GUID references. Restoring them from git is pending owner approval; do not commit them as they are.
+- **Next:**
+  1. Visual approval.
+  2. Then: migrate the anchors (whole hierarchies), remove the temporary floor, re-validate teleports and the cinematic, and do landscape dressing.
+
+## 37. Environment V2 Phase 1B: natural landscape refinement (5 December 2026, uncommitted)
+
+Full report: `LocalBackups/Environment_V2_Phase1B/V2_PHASE1B_REPORT.md`, with a before/after comparison sheet, eight after-views, a pre-1B backup and placements.
+
+- **FW01 materials:** the 51 unintentionally re-serialized `FW01_URP` materials from section 36 were restored with the approved targeted `git checkout` and stayed clean through every later save.
+- **Skyline:**
+  - Removed the dark FantasyForest backdrop mountains.
+  - Added `Outlands_Terrain`: new TerrainData, 1,200 x 1,000 m of rolling hills, collider off. It blends into the hub edge, sits hidden under the hub, and holds 2,566 trees.
+  - Layered ithappy skyline: 35 rim formations, 28 mid-ground peaks and 13 far peaks, all embedded in the ground. Only the six Skyward floating rocks remain airborne.
+- **Cliffs:**
+  - Raise-only cliff strata.
+  - 34 cliff-face formations and 159 talus boulders, all visual only.
+  - Soil and grass transitions at the cliff foot.
+  - Removed 14 formations that overhung walkable ground.
+- **South pass:** irregular terrain walls (walkable width ≥ 12.7 m), layered boulders, wall rocks, vegetation pockets, a rockfall behind the spawn (follow-camera space kept clear), and two mouth-framing masses.
+- **Composition:** organic ring path (±5 m) with curved spokes, six meadow hillocks, 9 meadow rock groups and 14 flower clusters.
+- **Palette (V2 copies only):**
+  - Leaves and bushes are now forest green; the teal emission is off.
+  - New `V2_ithappy_Rock_Warm`: the ithappy rock atlas cells are blue-grey and the inherited emission whitened them, so the copy is tinted warm with emission off. It is applied to the V2 rock instances only; the vendor material is unchanged, so Ruin I is unaffected.
+- **Validation:**
+  - path gradients ≤ 11.4° (ring 12.4° at one point);
+  - containment: 0 border cells, and 10/10 key locations reachable;
+  - cinematic: 0 objects or trees within 30 m, terrain at most +0.70 m;
+  - follow-camera band: 0 violations (shrine pieces at path ends excepted);
+  - 0 capsule hits; runtime walks OK and climb-outs blocked;
+  - Console: 0 errors and 0 warnings.
+- **Unchanged:** all anchors and gameplay scripts. The original scene, shared TerrainData and FW01 are identical to `HEAD`. Not committed.
+- **Next:** visual approval, then anchor migration.
