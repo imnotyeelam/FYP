@@ -1461,3 +1461,97 @@ Full report: `LocalBackups/Environment_V2_Phase1B/V2_PHASE1B_REPORT.md`, with a 
   - Console: 0 errors and 0 warnings.
 - **Unchanged:** all anchors and gameplay scripts. The original scene, shared TerrainData and FW01 are identical to `HEAD`. Not committed.
 - **Next:** visual approval, then anchor migration.
+
+## 38. Cozy Woodland V02 art direction and Unity visual compatibility test (6 December 2026)
+
+**Checkpoint note:** the Phase 2A and V2 Phase 1/1B work in sections 35–37 was preserved in commits `e7d517c` and `e5b69d1` as prototypes. They are **not** the approved visual direction; this section supersedes their art direction.
+
+**Approved art direction:**
+- **Cozy Woodland Diorama V02:** the faceted, flat-shaded, cozy low-poly style. The owner approved it on 6 December 2026, after a manual Unity playtest.
+- **Blender sources (outside the repository):** `E:\FYP_Environment\Blender\CozyWoodland_Diorama_v01.blend` (direction) and `_v02.blend` (benchmark).
+- **Renders and reports:** `E:\FYP_Environment\Previews\CozyWoodland_Diorama_v0{1,2}\`.
+- **Shrine colours:** Skyward / Ruin I amber, Tidewell / Ruin II blue, Sealed / Ruin III violet.
+
+**Blender → Unity pipeline** (everything under `Assets/Development/EnvironmentV2/VisualTest/`):
+- **Export:**
+  - FBX: mesh only, forward −Z / up Y, space transform baked, `FBX_SCALE_ALL`, flat normals.
+  - Library modules are exported one per file at the origin, so the pivot is at the ground-contact point.
+  - Unique world-space meshes are exported as sets.
+  - Cameras, lights, hidden library copies and the diorama base are excluded.
+- **Assets:**
+  - `Models/Modules` (66 FBX) and `Models/Sets` (5);
+  - `Data/cw_layout.json` (654 placements as Blender matrices) and `cw_materials.json` (45 materials).
+- **Unity build** (`Editor/CozyWoodlandVisualTestBuilder.cs`, test-only):
+  - **Importer settings:** imported normals, no colliders or cameras or lights, materials remapped by name.
+  - **Materials:** 45 URP/Lit in `Materials/`. Colours are converted from linear to sRGB, smoothness is 1 − roughness, emission uses the `_EMISSION` keyword, and water is Transparent with queues 3001–3006.
+  - **Prefabs:** 71 in `Prefabs/`.
+    - Trunk capsules on trees.
+    - Convex colliders on rocks and ruins.
+    - Mesh colliders on the bridge, flagstones and terrain.
+    - None on plants.
+  - **Scene:** `CozyWoodland_VisualTest.unity`. The Blender → Unity transform is `P·M·P⁻¹` with `P = (−x, z, −y)`. It contains:
+    - a visual-only `Portal_Broken_V03` instance, with its colliders and scripts stripped on that instance only;
+    - local lighting and a post-processing profile (`Settings/CW_VisualTest_Volume.asset`);
+    - reference cameras converted from Blender;
+    - a test-only wizard using the unmodified `PlayerMovement`, `PlayerAnimation` and `CameraFollow`, plus `Scripts/VisualTestCursorLock.cs`.
+- **Validation:** `Editor/CozyWoodlandVisualTestValidator.cs` (Edit Mode, test-only) produces the measurements, captures and timings below.
+- **Isolation:** the scene isn't in Build Settings, has no managers, progression, challenges or AI clients, and no gameplay anchors were migrated.
+- **Full report:** `LocalBackups/CozyWoodland_VisualTest/COMPATIBILITY_REPORT.md`, with the screenshots `01`–`05`, comparison sheet `06` and raw `_validation_results.txt`. LocalBackups is ignored, so these are local only.
+
+**Validation results (Edit Mode):**
+- **Import:** correct axes, units, pivots and flat shading; 0 pink or unmapped materials; 0 missing scripts; correct water sorting. Matched camera renders look nearly identical to Blender.
+- **Remaining visual differences:** a bluer sky, a greyer waterfall, paler lantern crystals, and no shadows in the orthographic hero view. The last comes from the global 50 m shadow distance, which was left unchanged.
+- **Scale:** the wizard is 2.25 m; trees are 2.2–4.6× player height. The portal is 8 m at scale 1, while the hub uses scale 1.9 (about 15 m).
+- **Movement:** all four paths and the bridge (1.68 m deck) walk without blocking; paths are about 1.9–2.5 m wide.
+- **Dais risers:** 0.37–0.42 m, above the 0.3 m step offset. The dais is reachable from 5 of 8 directions.
+- **Terrain slopes:** 0.9% of the area is over 45°.
+- **Collisions:** all trees, lanterns, standing columns and walls block. Most boulders and mossy rocks can be climbed. The monoliths have no collider.
+- **Camera:** line of sight obstructed in 2% of route samples. It can end up inside the portal pillars because there's no occlusion handling.
+- **Content and render time:** about 65k triangles and 745 renderers. Edit Mode render-only time was about 5.4 ms at 1080p on an RTX 5070 Laptop. **This is not a performance pass.**
+
+**Manual playtest feedback (owner):**
+- The environment looks very good, and asset proportions are generally good.
+- It is too small and crowded.
+- The three ruin entrances blend in and are hard to find.
+- The bridge is walkable.
+- The visual-only portal lets the player clip through its pillars; this is expected, since its colliders were stripped.
+- Some trees and rocks collide correctly.
+- Grass and small plants need no colliders.
+- Movement occasionally stutters.
+
+**Outstanding issues (tracked separately; not resolved):**
+- **Performance (open):**
+  - Live Play Mode measurement is still pending, because the Unity MCP bridge disconnects on entering Play Mode.
+  - Stutter candidates:
+    - the rigid `CameraFollow` riding CharacterController step snaps (flagstones, stepping stones, climbable rocks);
+    - the faceted terrain collider;
+    - Editor-only MCP WebSocket warnings logged with stack traces during Play.
+  - Measurement plan: the report's §10.3 (Profiler, Clear on Play with the bridge off, a Development build).
+- **`Physics.ClosestPoint` warning:** came from a one-off MCP diagnostic snippet in Edit Mode, not from game code. Not a stutter cause.
+- **`AI backend [Local]: Waking (startup)`:**
+  - `AIBackendStatus.cs` has a global `[RuntimeInitializeOnLoadMethod(AfterSceneLoad)]` bootstrap that runs in every scene.
+  - It only sends free `GET /health` probes to `127.0.0.1:8000`, never `/feedback`, so there are no paid requests.
+  - Recommendation: opt in per gameplay scene. This needs an authorised change.
+- **Camera:** no occlusion handling and no smoothing of vertical step snaps.
+- **Collisions:**
+  - dais risers are above the step offset;
+  - the gap from missing slabs behind the portal blocks the player;
+  - boulder hulls are walkable;
+  - monoliths have no colliders;
+  - the visual-only portal has no structural colliders;
+  - there are no water boundaries.
+
+**Future production requirements (next phase; not started):**
+- Keep Cozy Woodland V02 as the approved style.
+- Expand to about 120 × 120 m, subject to gameplay and cinematic needs (r 24 m cinematic clearance, 1.9× hub portal). Expand the terrain and the distances between areas instead of scaling assets uniformly.
+- Paths at least 2.5–3 m wide, a wider bridge (deck at least 2.4 m) and more open space.
+- Three distinctive shrine buildings, recognisable from a distance:
+  - **Skyward:** amber, with floating stones and sky architecture;
+  - **Tidewell:** blue, water-themed;
+  - **Sealed:** violet, mysterious woodland ruins.
+- Readable directional signs.
+- Preserve the Ancient Tree, pond, waterfall, stream and wooden bridge.
+- Safe steps (0.25 m or less, or ramps), structural colliders (not on grass or plants), simplified rock proxies and water boundaries.
+- Address camera obstruction and stutter, and profile in Play Mode and in a build before accepting performance.
+
+**Unchanged by this work:** `MagicWorld_Development.unity`, `MagicWorld_V2.unity`, Build Settings, production gameplay scripts, vendor assets, global URP and project settings, and packages. No paid AI requests were made.
