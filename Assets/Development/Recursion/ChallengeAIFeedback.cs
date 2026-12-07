@@ -59,6 +59,8 @@ namespace Fyp.Development.Recursion
         const string TutorLabel = "<b>Magic Tutor:</b> ";
         const string ThinkingNote = "\n<size=85%><i>The Magic Tutor is thinking...</i></size>";
         const string OfflineNote = "\n<size=80%><i>(Magic Tutor offline - local hint)</i></size>";
+        static string UnavailableNote(string reason) => FailureNote(AIBackendStatus.PlayerNote(reason));
+        static string FailureNote(string status) => string.IsNullOrEmpty(status) ? OfflineNote : "\n<size=80%><i>(" + status + " - local hint)</i></size>";
 
         [Serializable] sealed class Response { public string feedback; public string source; }
 
@@ -109,7 +111,7 @@ namespace Fyp.Development.Recursion
             {
                 // Backend not usable right now: local hint immediately, no request, no waiting.
                 LastSource = ChallengeFeedbackSource.Unavailable; LastWasLiveAI = false; LastUnavailableReason = unavailable;
-                apply(localHint + OfflineNote, false);
+                apply(localHint + UnavailableNote(unavailable), false);
                 return;
             }
 
@@ -157,12 +159,15 @@ namespace Fyp.Development.Recursion
         IEnumerator Run(int requestVersion, string key, string protectedAnswer, string json)
         {
             ChallengeFeedbackSource source;
-            string text = null;
+            string text = null, failureNote;
+            long httpStatus;
             using (var request = AIBackendRequests.CreateFeedbackPost(json, manager.feedbackTimeoutSeconds))
             {
                 yield return request.SendWebRequest();
                 AIBackendStatus.ReportFeedbackResult(request); // 401/429/503/network update the shared gate; never retried
                 if (requestVersion != version) yield break;
+                httpStatus = request.responseCode;
+                failureNote = AIBackendStatus.PlayerNoteForFailure(request); // network vs auth/limit/server, for the fallback note
                 if (request.result != UnityWebRequest.Result.Success)
                 {
                     source = request.responseCode > 0 ? ChallengeFeedbackSource.HttpError :
@@ -193,8 +198,8 @@ namespace Fyp.Development.Recursion
             }
             else
             {
-                Debug.LogWarning($"{challengeName} AI feedback: {source}; local hint shown.", this);
-                apply?.Invoke(local + (source == ChallengeFeedbackSource.Withheld ? "" : OfflineNote), false);
+                Debug.LogWarning($"{challengeName} AI feedback: {source}{(httpStatus > 0 ? " (HTTP " + httpStatus + ")" : "")}; local hint shown.", this);
+                apply?.Invoke(local + (source == ChallengeFeedbackSource.Withheld ? "" : FailureNote(failureNote)), false);
             }
         }
 

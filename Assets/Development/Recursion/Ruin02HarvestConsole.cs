@@ -10,7 +10,8 @@ namespace Fyp.Development.Recursion
         public Ruin02FarmSimulation simulation;
         public Transform player, cameraView;
         public PlayerMovement movement;
-        public CameraFollow cameraFollow;
+        [Tooltip("Gameplay follow camera behaviour (CameraFollow, or the production CwpThirdPersonCamera).")]
+        public MonoBehaviour cameraFollow;
         public GameObject panel;
         public TMP_Text code, state, feedback;
         public TMP_InputField input;

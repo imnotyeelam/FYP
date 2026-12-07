@@ -14,7 +14,8 @@ namespace Fyp.Development.Recursion
         public BridgePracticeController bridgePractice;
         public Transform player;
         public PlayerMovement playerMovement;
-        public CameraFollow cameraFollow;
+        [Tooltip("Gameplay follow camera behaviour (CameraFollow, or the production CwpThirdPersonCamera); disabled while the challenge owns the view.")]
+        public MonoBehaviour cameraFollow;
         public CharacterController characterController;
         public Animator animator;
         public AnimationClip runningJumpClip;

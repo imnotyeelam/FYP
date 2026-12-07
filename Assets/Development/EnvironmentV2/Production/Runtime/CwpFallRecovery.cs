@@ -29,6 +29,8 @@ namespace Fyp.Development.EnvironmentV2.Production
         public Vector2[] boundary = new Vector2[0];
         [Tooltip("Recover when the player is this far outside the boundary polygon.")]
         public float outsideMargin = 1.0f;
+        [Tooltip("Optional axis-aligned volumes (for example ravines): entering one recovers like the kill height.")]
+        public Collider[] fallZones = new Collider[0];
 
         [Header("Safe positions")]
         public float sampleInterval = 0.25f;
@@ -62,7 +64,7 @@ namespace Fyp.Development.EnvironmentV2.Production
         {
             if (player == null || !player.enabled) return;
             Vector3 p = player.transform.position;
-            if (p.y < killHeight || OutsideBy(p) > outsideMargin) { Recover(p); return; }
+            if (p.y < killHeight || OutsideBy(p) > outsideMargin || InFallZone(p)) { Recover(p); return; }
             if (Time.time >= nextSample)
             {
                 nextSample = Time.time + sampleInterval;
@@ -134,6 +136,16 @@ namespace Fyp.Development.EnvironmentV2.Production
             foreach (var c in overlaps) if (!c.transform.IsChildOf(player.transform)) return false;
             return true;
         }
+
+        public bool InFallZone(Vector3 p)
+        {
+            if (fallZones == null) return false;
+            foreach (var z in fallZones) if (z != null && z.bounds.Contains(p)) return true;
+            return false;
+        }
+
+        /// <summary>Forgets stored safe positions (used when the region router activates this region).</summary>
+        public void ClearHistory() { head = 0; count = 0; nextSample = 0f; }
 
         /// <summary>Signed horizontal distance outside the boundary polygon (negative = inside).</summary>
         public float OutsideBy(Vector3 p)

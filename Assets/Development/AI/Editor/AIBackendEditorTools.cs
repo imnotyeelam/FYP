@@ -5,8 +5,9 @@ using UnityEngine;
 namespace Fyp.Development.AI.EditorTools
 {
     /// <summary>
-    /// Editor-only, session-only controls for the AI backend (nothing here is saved to the project,
-    /// scenes or builds). Every new Editor launch starts in Local Mode with no development code.
+    /// Editor-only controls for the AI backend (nothing here is saved to the project, scenes or builds).
+    /// The Local/Cloud choice persists in EditorPrefs on this machine; the development code is session-only,
+    /// so every new Editor launch starts with no code.
     /// </summary>
     public static class AIBackendEditorTools
     {
@@ -17,15 +18,16 @@ namespace Fyp.Development.AI.EditorTools
         [MenuItem(Root + "Use Local Backend (Editor default)", true)]
         static bool UseLocalValidate() { Menu.SetChecked(Root + "Use Local Backend (Editor default)", AIBackendConfig.Mode == AIBackendMode.Local); return true; }
 
-        [MenuItem(Root + "Use Cloud Backend (this Editor session)", false, 2)]
+        [MenuItem(Root + "Use Cloud Backend (saved on this machine)", false, 2)]
         static void UseCloud() => SetCloud(true);
-        [MenuItem(Root + "Use Cloud Backend (this Editor session)", true)]
-        static bool UseCloudValidate() { Menu.SetChecked(Root + "Use Cloud Backend (this Editor session)", AIBackendConfig.Mode == AIBackendMode.Cloud); return true; }
+        [MenuItem(Root + "Use Cloud Backend (saved on this machine)", true)]
+        static bool UseCloudValidate() { Menu.SetChecked(Root + "Use Cloud Backend (saved on this machine)", AIBackendConfig.Mode == AIBackendMode.Cloud); return true; }
 
         static void SetCloud(bool cloud)
         {
-            SessionState.SetBool(AIBackendConfig.EditorCloudModeKey, cloud);
-            Debug.Log($"AI backend mode for this Editor session: {AIBackendConfig.Mode} ({AIBackendConfig.BaseUrl}).");
+            AIBackendConfig.SetEditorCloudMode(cloud);
+            Debug.Log($"AI backend mode saved for this machine: {AIBackendConfig.Mode} ({AIBackendConfig.BaseUrl}). " +
+                      "The development access code is still session-only.");
         }
 
         [MenuItem(Root + "Set Development Access Code...", false, 20)]

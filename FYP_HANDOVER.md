@@ -1807,3 +1807,141 @@ All positions are region-local; world = local + (1500, 0, 1500).
    - point the simulation camera at `FARM_MK_SimCamera`.
 4. Replace the Return Stone placeholder with the real Ruin II stone. It currently reads dark on the plinth.
 5. **Next task:** Ruin I environment redevelopment (Shattered Bridge and Magic Jump), at (−1500, 0, 0), following the same workflow.
+
+## 41. Ruin I environment in the production scene (7 December 2026, uncommitted)
+
+**Status:** the environment is integrated. The owner still needs to review it manually. Gameplay is not migrated yet, and Play Mode was not run.
+
+### Region and files
+- **Region:** `Region_Ruin01` sits at world (−1500, 0, 0) in `CozyWoodland_Production.unity`, with these children:
+  - `Environment`;
+  - `BridgeSpans_MotionReady`;
+  - `Collision`;
+  - `Markers_GameplayMigration`.
+- **Reserved:** an empty `Region_Ruin02_Reserved` root sits at (1500, 0, 0) for the Ruin II staff / ritual chamber.
+- **Spacing:** the gap is 1,056 m to the hub and 2,944 m to the farm. Both exceed the 700 m camera far clip.
+- **Blender source:** `E:\FYP_Environment\Blender\Ruin01_Production_R2_1.blend` (approved); export script `E:\FYP_Environment\Scripts\ruin01_export_unity.py`.
+- **Unity assets:** `Assets/Development/EnvironmentV2/Production/Region_Ruin01/`.
+  - It reuses 3,548 of the 3,673 placements from hub and farm prefabs and materials, and adds 34 new models and no new materials.
+  - Editor tools:
+    - `Ruin01RegionBuilder` builds and captures;
+    - `Ruin01RegionValidator.Run()` runs the checks;
+    - `Ruin01ProductionIntegration.Check()` checks the production scene.
+- **Preview scene:** `Assets/Scenes/Ruin01_Environment_Preview.unity` is the development checkpoint only. It is not in Build Settings.
+- **Checkpoints:** `LocalBackups/Ruin01_ProductionIntegration/`. Further notes are in `LocalBackups/Ruin01_Integration/R1_Integration_Notes.md`.
+
+### Collision
+- **Rim collision:**
+  - The yaw is corrected relative to the Blender file.
+  - The boxes are 2.4 m high and extend 10 m down.
+  - They sit on the Ignore Raycast layer.
+- **Outer boundary:** a continuous ring closes both plateaus and both ravines. The bridge and jump openings stay open as the intended fall areas.
+- **Fall zones:** trigger volumes cover each ravine.
+- **Bridge spans:** three independent motion roots, placed in the broken pose. Each `Visual` child has local rotation = inverse(repaired yaw) and carries its own deck BoxCollider. The spans are not static.
+- **Floating ruins:** the floating leap ruins have no colliders.
+- **Rim balustrades:** their yaw is corrected in production.
+
+### Deferred: gameplay migration (not implemented)
+- Ancient Spellbook and Simulation Guide.
+- Shattered Bridge challenge and restoration animation, using the existing trajectories and repaired poses.
+- Magic Leap automatic jump sequence. Rebind `jumpStartSurface` to `R1_JumpStartSurface_Plinth`.
+- Fragment collection and Return Stone.
+- Main Hub ↔ Ruin I teleport, following the Magic Farm test-teleport and per-region recovery pattern.
+- Fall detection and safe recovery:
+  - markers `R1_MK_FallRecovery_*`;
+  - trigger volumes `R1_FallZone_*`;
+  - a kill height of about −5 region-local is recommended, because the gorge ledges are near −10.
+- Player camera collision.
+- Bridge simulation camera framing at 16:9, 16:10 and 4:3. Span 3 is only about 37% in frame at 4:3.
+- Magic Leap side camera (still a proposal).
+
+## 42. Permanent workflow rules (owner, 7 December 2026)
+- `CozyWoodland_Production.unity` is the single target gameplay scene; every region is integrated directly into it (no separate Unity preview scenes; `Ruin01_Environment_Preview.unity` is retained only as a checkpoint). Ruin II must connect to the existing Magic Farm.
+- Each region is completed in one task (Blender -> export -> production integration -> gameplay migration -> collision/boundaries/teleport/cameras -> essential validation -> one concise report with 3-4 screenshots) without approval stops between routine steps. Full rules: `CLAUDE.md` "Permanent workflow".
+
+## 43. Ruin I gameplay migrated into production (7 December 2026, uncommitted)
+
+**Status:** the migration is done and saved. Edit Mode checks pass. Play Mode has not been run, and the owner still needs to playtest.
+
+### What the migration does
+- **Editor tool:** `Region_Ruin01/Editor/Ruin01GameplayMigration.cs`, run once.
+  - It opens `MagicWorld_Development.unity` additively, moves the objects listed below, then closes it without saving. The reference scene file is unchanged; its SHA1 is still `48a439e…`.
+  - The checkpoint taken before migration: `LocalBackups/Ruin01_ProductionIntegration/CozyWoodland_Production_preGameplay.unity`.
+- **Ruin I gameplay:**
+  - Moved: `Ruin01_Area` (spawn points, interactables, Fragment and Return Stone, bridge practice, guided simulation), `Magic Book` and `Ruin01JumpRoute`.
+  - They sit under `Region_Ruin01/Gameplay`, translated by the established offset of (36.8, −343, −160). That offset matches every marker to within 1 cm.
+  - The old Ruin I scenery stays in the reference scene.
+- **Shared systems moved as new production roots:**
+  - `Canvas` with all panels, `EventSystem`, `GameManager` (Cursor and Teleport managers), `InteractionHintManager`, `FragmentProgressTracker`, `AIFeedbackManager` and `AncientSpellbookManager`;
+  - plus a new `Production_Gameplay` root (hub gateway and recovery router).
+  - Not moved: `EditorDeveloperMode` (it needs Ruin II and farm references) and `PortalRestorationManager`.
+- **Reference rebinding:**
+  - The reference scene's Player, and its Animator, now point to `CWP_Player_Wizard_TestOnly`. Its `CameraFollow` maps to `CwpThirdPersonCamera`, and its Camera to the production Main Camera.
+  - Twenty references to Ruin II, the farm and the Final Portal were cleared, along with the old bridge visuals; those systems come back with their own regions. The Final Portal UI buttons and the legacy quiz `portalInteraction` are part of this.
+- **Bridge:**
+  - `FloatingBridgeMotionRig` placeStone3/2/1 now point to the approved `R1_BridgeSpan_1/2/3` MotionRoots.
+  - Each MotionRoot has a new `FloatingIslandMotion`: broken and repaired poses come from the `R1_MK_BridgeSpan_*` markers, the move takes 4 s, and the deck collider is gated.
+  - The fixed and destination sections are `R1_Bridge_NearPaving` and `R1_Bridge_FarPaving`.
+- **Jump:**
+  - `jumpStartSurface` is now `Gameplay/R1_JumpStartSurface_Terrace`: an invisible quad MeshCollider on Ignore Raycast, buried at y 1.97 and covering x −7.5..4.5, z 17.5..33.
+  - Reason: the old surface was the whole start island. The challenge requires the player to be within 2.5 m of the Jump Rock *and* on the surface, and the plinth is 8 m from the rock.
+  - The probe passes at the rock approach and on the start plinth, and fails in the gorge and on the bridge plateau.
+  - `Ruin01MagicJumpController.cameraFollow` was widened from `CameraFollow` to `MonoBehaviour`, matching the other Ruin I scripts. The serialized data is unchanged.
+- **Travel:**
+  - `Production_Gameplay/Hub_Ruin01_Gateway` is a `RuinEntrance` at the Skyward stone (`P2_MK_Skyward_TeleportStone`) that leads to `L1_Spawnpoint`.
+  - The Fragment `CollectionPoint` return, and the disabled old return, lead to `HubReturnDestination` at `P2_MK_Skyward_PlayerArrival`.
+  - The camera snaps after teleports through its existing check for jumps of more than 4 m.
+- **Interaction registry:** the seven targets are BridgePractice, Magic Book, Hub_Ruin01_Gateway, ReturnInteractionPoint, FragmentOfCalling, JumpChallenge and CollectionPoint. All 14 modal panels are kept.
+- **Fall recovery:**
+  - `CwpFallRecovery` gained optional `fallZones` and `ClearHistory()`. Hub and farm data are unchanged.
+  - `Gameplay/R1_FallRecovery` covers the inner rectangle of the outer ring, uses kill height −5 and the two `R1_FallZone_*` volumes, and falls back to `L1_Spawnpoint`.
+  - `CwpRegionRecoveryRouter` (execution order −100) keeps only the region nearest the player active, across the hub, farm and Ruin I recoveries, and clears history when the region changes.
+- **Player:** the visual-test helper `VisualTestCursorLock` is disabled (the component is kept), because `CursorManager` now owns the cursor.
+
+### Validation (Edit Mode)
+- Hub (`CWP_Production`) and farm signatures are unchanged.
+- No missing scripts. The remaining nulls are the same as in the reference scene.
+- The environment validator gives the same results as before.
+- Player camera: 77,080 poses at 1,927 walkable points, with 0 under the terrain and 0 inside colliders. Poses entering large props without colliders were not measured; leave that to the playtest.
+- The bridge simulation camera frames itself dynamically (orthographic, aspect-aware, following the focused span). It was not rendered.
+
+### Not done or untested
+- Play Mode: full progression, books, simulations, bridge repair, jump, Fragment, hub return and recovery.
+- Developer panel and Final Portal (both need Ruin II); camera and visual polish.
+
+### Playtest 1 fixes (7 December 2026)
+- **Bridge highlight:** the span renderers now use `Region_Ruin01/Materials/SpanHighlight/*_R1SpanGlow`. These are emissive copies of the six hub stone, moss and plant materials: emission is enabled but black, so they look identical. The existing `BridgePracticeController` pulse now lights the whole span instead of only the amber rune pieces. Shared materials and the controller are unchanged.
+- **Bridge trigger:** `BridgePracticeInteractionPoint` (with its rock and beacon) moved beside the east entrance pillar; the rock is at (5.2, −98.6) local.
+- **Leap trigger:** the `ReturnInteractionPoint` rock (the jump anchor) moved beside the west plinth pillar, to (−5.9, 28.9). The jump-start terrace surface was widened to x −10..4.5; all 14 free standing spots around the rock are eligible.
+- **Return Stone:** `TeleportStone` now sits straight ahead of the Fragment plinth, at (0, 1.9, 156.3). It has a new return trigger, `FragmentOfCalling/ReturnStonePoint` (`RuinEntrance`, range 2.8, enabled on collection), which replaces `CollectionPoint` as `targetReturn`, visibility source and registry entry. `CollectionPoint` still serves as the Fragment's interaction point; its old `RuinEntrance` stays disabled.
+- **Shrine clutter:** 18 floating crystals and rune shards around the shrine (y < 8) were deactivated, not deleted. The arch-top shard and the Fragment gem remain.
+
+## 44. Ruin II and Magic Farm gameplay migrated into production (7 Dec 2026) — ready for manual playtest
+
+- **Environment:** a low-poly crystal cave / Ritual Chamber built from `E:\FYP_Environment\Blender\Ruin02_Production.blend` using `E:\FYP_Environment\Scripts\ruin02_build.py`. It has an elliptical crater, a roof ring with an oculus, a ritual dais, four staff pedestals, blue/violet crystals and monoliths, a spellbook dais, and a farm-gateway arch. Pipeline: `ruin02_export_unity.py` (22 new modules; hub, farm and Ruin I modules are reused) → `Region_Ruin02/Editor/Ruin02RegionBuilder.cs`. This filled `Region_Ruin02_Reserved`, renamed `Region_Ruin02`, at (1500, 0, 0). Collision: static mesh colliders on the cave shell, daises and pedestals; convex colliders on solid props; a 52-box Ignore Raycast boundary ring; five unshadowed accent lights.
+- **Gameplay** (`Region_Ruin02/Editor/Ruin02GameplayMigration.cs`, `Migrate()` then `RepairSharedRefs()`):
+  - **Ruin II:** `Ruin02_Area` was moved unchanged except for one translation of (700, −10, −200) to `Region_Ruin02/Gameplay`; the old ground and boundaries stayed behind.
+  - **Farm:** `Ruin02_MagicalFarm` was moved to `Region_MagicFarm/Gameplay` at `FARM_MK_CoreOrigin`. The simulation now drives the approved placeholder rows (30/30 Soil, 15/15 carrots); the old rows are under `_LegacyRows_Inactive`. Console, return stone and entry spawn now sit on the farm markers; the old platform, console visual, placeholder stone and status text were hidden.
+  - **Developer Mode:** `EditorDeveloperMode` was moved under `Production_Gameplay`.
+  - **Remapping:** the player and camera were remapped; the 70 Canvas references were re-bound by path.
+  - **Hub gateway:** new `Production_Gameplay/Hub_Ruin02_Gateway` (`RuinEntrance`, at the Tidewell stone) leads to `EntrySpawn`. Hub returns go to `HubReturnDestination` (Tidewell arrival).
+  - **Registry:** seven interaction targets were added to the registry (14 in total).
+  - **Fall recovery:** `R2_FallRecovery` was added, and the recovery router regions now include it.
+  - **Return stones:** both return stones were rotated so their runes face the approach.
+  - **Code:** `cameraFollow` in `Ruin02HarvestConsole` and `RuinDeveloperPanel` was widened to `MonoBehaviour`.
+- **Open items:**
+  - The Final Portal is not migrated: `RuinDeveloperPanel.finalPortalSpawn` is null, and that button does nothing.
+  - These references were already null in `MagicWorld_Development`: `interactionHint`, `guidedBook`, `debugDisplay`, `closeButton`.
+- **Validation:** compile clean; 0 missing scripts; Console clean; hub and Ruin I signatures unchanged; `MagicWorld_Development.unity` SHA1 unchanged. Not yet tested in Play Mode: staff lesson, farm, fragment, travel, developer shortcuts, camera inside the cave.
+- **Checkpoint:** `LocalBackups/Ruin02_ProductionIntegration/CozyWoodland_Production_preRuin02.unity`.
+
+## 45. Final Portal and optional Base Case trial in production (7 Dec 2026) — ready for manual playtest
+
+- Ruin I, Ruin II and Magic Farm: approved by the owner after manual playtests; unchanged by this step (signatures checked).
+- `Production/Editor/FinalPortalMigration.cs` moved `MainHub/BrokenPortal` (with `RestorationFocus` and `FinalPortalTestSpawn`) and `PortalRestorationManager` from the reference scene into `Production_Gameplay/Hub_FinalPortal`. They are aligned exactly (0 m / 0°, scale 1.9) onto the hub's V03 portal at (0, 0.8, −12); `CWP_Production/VisualOnly_References/FinalPortal_V03_VisualOnly` is deactivated, not deleted. Player, camera and Canvas references were remapped.
+- **Unchanged:** the Ruin01 AND Ruin02 gate, reconstruction sequence, ending panel, `MarkMainStoryCompleted`, recall-story, and the direct `RestoreMagic()` fallback. The legacy `PortalInteraction` on the gate stays disabled. `ruinsToActivate` (old hub ruin glows) was cleared, so `RestoreMagic` lights no hub shrine; this is deferred polish.
+- **Optional trial:** `Hub_FinalPortal/FinalPortal_OptionalChallenge` (amber rune monolith, about 7 m beside the portal) has its own `PortalInteraction` (shared E, range 3, prompt "Optional Trial: Base Case Spell"). It opens the existing `Canvas/ChallengePanel` (`BaseCaseChallenge`, `CodeValidator`; AI hints only on wrong answers). `ContinueButton` now calls `CompletePortal` (closes the trial and marks it done) instead of `RestoreMagic`; `CloseButton` calls `CloseChallenge`. It grants nothing and is independent of the gate.
+- **Code:** `PortalInteraction.SharedHint` reads a new serialized `sharedHint` field; the default text is unchanged.
+- **Developer Mode:** `finalPortalSpawn` = the moved `FinalPortalTestSpawn` (0, 0.8, −4.4). Interaction targets: 16.
+- **Validation:** compile clean; 0 missing scripts; remaining nulls match the reference scene; `MagicWorld_Development.unity` SHA1 unchanged. Not run in Play Mode.
+- **Checkpoint:** `LocalBackups/FinalPortal_ProductionIntegration/CozyWoodland_Production_preFinalPortal.unity`.

@@ -20,7 +20,8 @@ namespace Fyp.Development.Recursion
         public UnityEngine.UI.Button closeButton;
         public Transform player;
         public PlayerMovement playerMovement;
-        public CameraFollow cameraFollow;
+        [Tooltip("Gameplay follow camera behaviour (CameraFollow, or the production CwpThirdPersonCamera).")]
+        public MonoBehaviour cameraFollow;
         public CharacterController characterController;
         public Transform mainHubSpawn;
         public Transform ruin01JumpStart;

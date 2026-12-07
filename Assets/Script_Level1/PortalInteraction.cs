@@ -20,7 +20,9 @@ public class PortalInteraction : MonoBehaviour, ISharedInteractionTarget
     public float SharedInteractionRange => interactionDistance;
     public bool CanSharedInteract => isActiveAndEnabled && player != null && challengePanel != null &&
         !challengeOpen && !portalCompleted;
-    public string SharedHint => "Press [E] to Open the Portal Challenge";
+    [Tooltip("Shared prompt text (default kept for older setups).")]
+    public string sharedHint = "Press [E] to Open the Portal Challenge";
+    public string SharedHint => sharedHint;
     public void InteractFromShared()
     {
         if (useSharedInteraction && CanSharedInteract) OpenChallenge();

@@ -2,6 +2,13 @@
 
 Read `FYP_HANDOVER.md` before modifying anything. It documents the audited baseline, exact progression rules, known camera wiring issue, historical checks, and pending manual tests. Verify current source/scene state before relying on historical reports.
 
+## Permanent workflow (owner rule, 7 Dec 2026)
+
+- Target production scene: `Assets/Scenes/CozyWoodland_Production.unity`. All environments and migrated gameplay go directly into it under dedicated region roots at non-overlapping origins (Hub 0,0,0; Magic Farm 1500,0,1500; Ruin I -1500,0,0; Ruin II 1500,0,0; Ruin III 0,0,-1500). Reuse its shared Player, Camera, UI, AI, progression and teleport systems. No new Unity preview scenes; Blender sources stay separate per region.
+- One task per region: inspect requirements -> Blender environment -> export/import -> integrate into production -> migrate/reconnect gameplay -> materials, collision, boundaries, teleport, camera references -> essential validation -> one concise report with 3-4 screenshots. Do not stop for approval between routine steps; ask only for genuine blockers or irreversible decisions.
+- Token efficiency: reuse existing scripts, pipelines, assets and materials; read only relevant files/sections; no repeated full-project scans or redundant audits; render each viewpoint once (3-4 per region); targeted checks after changes plus one final pass; fix straightforward issues directly; concise messages; update this file and `FYP_HANDOVER.md` instead of creating new documents.
+- Still: never commit/push without approval, preserve the uncommitted AI files, no paid API requests, keep `MagicWorld_Development.unity` unmodified as the gameplay reference.
+
 ## Architecture and locations
 
 - Unity **6000.0.44f1**, URP **17.0.4**, Input System **1.13.1**, UGUI/TMP. Do not upgrade versions or regenerate project configuration incidentally.

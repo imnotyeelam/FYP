@@ -10,8 +10,8 @@ namespace Fyp.Development.AI
     /// Single source of truth for the AI feedback backend. Every AI client (ChallengeAIFeedback,
     /// Ruin02FeedbackClient, legacy AIFeedbackManager) and the health checker derive their URLs here.
     ///
-    /// - Unity Editor: Local by default. Cloud can be chosen explicitly for this Editor session only
-    ///   (Tools > FYP > AI Backend). The choice lives in SessionState, so every new Editor launch is Local.
+    /// - Unity Editor: Local by default. Cloud can be chosen in Tools > FYP > AI Backend; the choice is saved
+    ///   in EditorPrefs on this machine (not in the project), so it survives Editor restarts.
     /// - Player builds: always Cloud (HTTPS, default certificate validation; no insecure HTTP needed).
     ///
     /// Unity never holds an OpenAI key or database credential: the backend owns them. Answer validation,
@@ -33,8 +33,18 @@ namespace Fyp.Development.AI
         public const float IdleAfterSeconds = 300f;
 
 #if UNITY_EDITOR
-        /// <summary>Editor-only, session-only Cloud Mode switch (never saved to the project or a build).</summary>
+        /// <summary>Editor-only Local/Cloud choice, kept in EditorPrefs on this machine so it survives Unity restarts.
+        /// Never written to the project, scenes, Git or player builds. (The access code stays session-only.)</summary>
         public const string EditorCloudModeKey = "Fyp.AIBackend.EditorCloudMode";
+
+        static bool? editorCloud; // cached: Mode is read every frame by AIBackendStatus
+
+        /// <summary>Editor menu entry point: saves the mode choice for future Editor sessions.</summary>
+        public static void SetEditorCloudMode(bool cloud)
+        {
+            UnityEditor.EditorPrefs.SetBool(EditorCloudModeKey, cloud);
+            editorCloud = cloud;
+        }
 #endif
 
         public static AIBackendMode Mode
@@ -42,7 +52,8 @@ namespace Fyp.Development.AI
             get
             {
 #if UNITY_EDITOR
-                return UnityEditor.SessionState.GetBool(EditorCloudModeKey, false) ? AIBackendMode.Cloud : AIBackendMode.Local;
+                if (editorCloud == null) editorCloud = UnityEditor.EditorPrefs.GetBool(EditorCloudModeKey, false);
+                return editorCloud.Value ? AIBackendMode.Cloud : AIBackendMode.Local;
 #else
                 return AIBackendMode.Cloud;
 #endif

@@ -51,7 +51,7 @@ namespace Fyp.Development.AI
 
         Coroutine routine;
         UnityWebRequest active;
-        bool focused = true, paused, wasInactive, recheckRequested, stopping;
+        bool focused = true, paused, wasInactive, recheckRequested, stopping, hintedLocal, hintedNoCode;
         float lastInputAt, lastCheckAt = float.NegativeInfinity, cooldownUntil, offlineRetry = FirstOfflineRetrySeconds;
         static float Now => Time.realtimeSinceStartup;
 
@@ -68,6 +68,7 @@ namespace Fyp.Development.AI
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
+            loggedRefusals.Clear();
             Mode = AIBackendConfig.Mode;
             focused = Application.isFocused;
             lastInputAt = Now;
@@ -77,27 +78,80 @@ namespace Fyp.Development.AI
 
         // -- feedback gate -------------------------------------------------------------------
 
-        /// <summary>True when a feedback POST is worth sending now. reason explains a refusal (no secrets).</summary>
+        // Refusal reasons returned by CanRequestFeedback (Console wording; PlayerNote maps them for the UI).
+        public const string ReasonNoCode = "no participant access code";
+        public const string ReasonCodeRejected = "participant access code not accepted";
+        public const string ReasonModeChanged = "backend mode changed; rechecking";
+        public const string ReasonNotChecked = "backend not checked yet";
+        public const string ReasonWaking = "backend waking up";
+        public const string ReasonOffline = "backend offline";
+        public const string ReasonDisabled = "AI disabled on the backend";
+        public const string ReasonCooldown = "AI feedback paused after a server limit";
+
+        static readonly System.Collections.Generic.HashSet<string> loggedRefusals = new System.Collections.Generic.HashSet<string>();
+
+        /// <summary>True when a feedback POST is worth sending now. reason explains a refusal (no secrets).
+        /// Each distinct refusal reason is logged once per Play session so "local hint" replies can be diagnosed.</summary>
         public static bool CanRequestFeedback(out string reason)
+        {
+            reason = Refusal();
+            if (reason == null) return true;
+            if (loggedRefusals.Add(reason))
+                Debug.Log($"AI backend [{AIBackendConfig.Mode}]: feedback not sent ({reason}); local hint shown.");
+            return false;
+        }
+
+        static string Refusal()
         {
             if (AIBackendConfig.RequiresParticipantCode)
             {
-                if (!AIParticipantAccess.HasCode) { reason = "no participant access code"; return false; }
-                if (AIParticipantAccess.Rejected) { reason = "participant access code not accepted"; return false; }
+                if (!AIParticipantAccess.HasCode) return ReasonNoCode;
+                if (AIParticipantAccess.Rejected) return ReasonCodeRejected;
             }
             var s = Instance;
-            if (s == null) { reason = null; return true; } // no tracker (e.g. Edit Mode tools): unchanged behaviour
-            if (s.Mode != AIBackendConfig.Mode) { reason = "backend mode changed; rechecking"; return false; }
+            if (s == null) return null; // no tracker (e.g. Edit Mode tools): unchanged behaviour
+            if (s.Mode != AIBackendConfig.Mode) return ReasonModeChanged;
             switch (s.State)
             {
-                case AIBackendReachability.Unknown: reason = "backend not checked yet"; return false;
-                case AIBackendReachability.Waking: reason = "backend waking up"; return false;
-                case AIBackendReachability.Offline: reason = "backend offline"; return false;
+                case AIBackendReachability.Unknown: return ReasonNotChecked;
+                case AIBackendReachability.Waking: return ReasonWaking;
+                case AIBackendReachability.Offline: return ReasonOffline;
             }
-            if (s.Service == AIServiceStatus.Disabled) { reason = "AI disabled on the backend"; return false; }
-            if (s.FeedbackCooldownRemaining > 0f) { reason = "AI feedback paused after a server limit"; return false; }
-            reason = null;
-            return true;
+            if (s.Service == AIServiceStatus.Disabled) return ReasonDisabled;
+            if (s.FeedbackCooldownRemaining > 0f) return ReasonCooldown;
+            return null;
+        }
+
+        /// <summary>Short player-facing status for a refusal reason from CanRequestFeedback.</summary>
+        public static string PlayerNote(string reason)
+        {
+            switch (reason)
+            {
+                case ReasonNoCode: return "Magic Tutor needs an access code";
+                case ReasonCodeRejected: return "Magic Tutor access code not accepted";
+                case ReasonModeChanged:
+                case ReasonNotChecked:
+                case ReasonWaking: return "Magic Tutor waking up";
+                case ReasonDisabled: return "Magic Tutor unavailable";
+                case ReasonCooldown: return "Magic Tutor resting";
+                default: return "Magic Tutor offline";
+            }
+        }
+
+        /// <summary>Short player-facing status for a feedback POST that was sent but produced no usable reply.
+        /// Separates network failures from authentication, rate-limit and server errors.</summary>
+        public static string PlayerNoteForFailure(UnityWebRequest request)
+        {
+            if (request == null) return "Magic Tutor offline";
+            long code = request.responseCode;
+            if (code == 401 || code == 403) return "Magic Tutor access code not accepted";
+            if (code == 429) return "Magic Tutor resting";
+            if (code == 503) return "Magic Tutor busy";
+            if (code >= 500) return "Magic Tutor server error";
+            if (code >= 400) return "Magic Tutor request error";
+            if (code >= 200 && code < 300) return "Magic Tutor reply unreadable"; // HTTP OK but no usable feedback
+            bool timeout = request.error != null && request.error.IndexOf("timeout", StringComparison.OrdinalIgnoreCase) >= 0;
+            return timeout ? "Magic Tutor timed out" : "Magic Tutor offline";
         }
 
         /// <summary>Feedback clients report every completed POST so the gate can react (no automatic retry).</summary>
@@ -163,12 +217,31 @@ namespace Fyp.Development.AI
                     LastHealthSeconds = Now - sent;
                     offlineRetry = FirstOfflineRetrySeconds;
                     SetState(AIBackendReachability.Ready, service, null);
+                    if (!hintedNoCode && AIBackendConfig.RequiresParticipantCode && !AIParticipantAccess.HasCode)
+                    {
+                        hintedNoCode = true;
+#if UNITY_EDITOR
+                        Debug.Log("AI backend: Cloud backend is ready but no access code is loaded, so hints stay local. " +
+                                  "Use Tools > FYP > AI Backend > Set Development Access Code (this Editor session only).");
+#else
+                        Debug.Log("AI backend: Cloud backend is ready but no participant access code was entered; hints stay local.");
+#endif
+                    }
                     break;
                 }
                 if (!warmUp) { warmUp = true; started = Now; SetState(AIBackendReachability.Waking, Service, LastProblem); continue; }
                 if (Now - started + delay >= AIBackendConfig.WarmUpBudgetSeconds)
                 {
                     SetState(AIBackendReachability.Offline, Service, LastProblem);
+#if UNITY_EDITOR
+                    if (!hintedLocal && mode == AIBackendMode.Local)
+                    {
+                        hintedLocal = true;
+                        Debug.Log($"AI backend: no local backend answered at {AIBackendConfig.LocalBaseUrl}. To use the deployed backend, " +
+                                  "choose Tools > FYP > AI Backend > Use Cloud Backend (saved on this machine), then " +
+                                  "Set Development Access Code (this Editor session only).");
+                    }
+#endif
                     break;
                 }
                 yield return new WaitForSecondsRealtime(delay);
