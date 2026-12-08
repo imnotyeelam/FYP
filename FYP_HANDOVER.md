@@ -2117,3 +2117,40 @@ V1 was committed as `0b83951`. Its four presets are unchanged. V2 is presentatio
   - Diamonds during reveal and collection; the portal levitation stop and reconstruction with the stronger bob.
   - Jump route readability with the moving R1_MagicLeap crystals.
   - Frame time in a standalone build. Static batching was removed for 83 small objects.
+
+## 52. Visual Polish V3: final magical effects (9 Dec 2026), awaiting owner approval (uncommitted)
+
+V2 was committed as `7d7fa2b`. V1 presets and V2 ambience are unchanged. Everything here is presentation-only: it listens to existing events and never grants, gates or alters progression, mechanics, ranges or physics.
+
+- **What was inspected:**
+  - The Final Portal climax was already rich: fragment flight, staged reconstruction, impacts, aura, light and flow streams.
+  - Fragment collection only hid the gem.
+  - **Teleports were instant with no transition.**
+  - Harvested carrots simply shrank.
+  - Jump (gold→green circle + beacon), bridge stone glow and staff VFX were already clear and were **left unchanged**.
+- **Final Portal:**
+  - `FinalPortalSequence` gained `[NonSerialized] Action<Vector3> portalRestored`, raised once at the restored-portal moment, just before the existing aura and flow. The sequence, reconstruction and ending are otherwise untouched.
+  - `MagicMomentEffects` answers it with a gold + blue burst (2×110 motes) and an atmosphere **surge**: exposure +0.25 and bloom +0.35, rising in 0.45 s and fading over 3 s.
+  - `WorldMagicVisualController.restoredTransitionSeconds` = 6 s, so the colour return begins at `RestoreMagic` (Returning fragment) and completes with the ending flow (V1 presets unchanged).
+- **Fragments:** `FragmentProgressTracker.FragmentCollected` triggers a burst at the gem in its own colour (Calling gold / Returning blue, 70 motes) and a small surge (+0.12 exposure, +0.15 bloom, 1.6 s). A Developer grant shows the same effect at the gem's location.
+- **Harvest:** each harvested carrot (`StepPresented`, Return phase with a crop) gives a 12-mote gold sparkle at its plot. `Completed` gives a 90-mote burst over Row02 and a gentle surge.
+- **Teleport:**
+  - `TeleportManager` gained an arrival reveal: a deep blue-violet veil covers one frame and fades over 0.6 s. It is runtime-created, sorting order 4000, and does not block raycasts.
+  - The move itself stays **instant and synchronous**, because callers rely on it. The reveal hides the camera catch-up. It is consistent for all callers (`RuinEntrance`, `Ruin02FarmAccess`, `Ruin02ReturnGate`).
+  - Inspector settings: `arrivalReveal`, `revealSeconds`, `veilColor`.
+- **Emitter:** one shared particle system `CWP_Production/Lighting/CWP_MagicMoments`: existing `Point11bcg.mat`, world space, max 700, emission rate 0, `EmitParams` only, drag, fade and shrink, no lights and no shadows.
+- **Surge mechanics:** a Bloom override is added **only to the runtime profile copy**, with `intensity` overridden only while a surge plays. The atmosphere asset still holds only ColorAdjustments and WhiteBalance. No other lighting or bloom changes.
+- **Validation:**
+  - Compile clean, Console clean.
+  - Play check:
+    - R1 collect → 70-mote burst.
+    - Surge peak exposure -0.18 / bloom 0.45 from Dormant (-0.30 / 0.30), returning to the baseline with the override off.
+    - Portal hook → 220 motes. Carrot → 12.
+    - Teleport veil active at alpha 1 and not blocking raycasts.
+  - The scene is not dirty after Play Mode, and the atmosphere asset is unchanged.
+- **Remaining manual tests:**
+  - A full ordinary playthrough of the portal climax: timing with narration, the camera and the ending dialogue.
+  - Both fragment collections and toast readability.
+  - All teleports (hub↔Ruin I/II, chamber↔farm, return stones), including cinematic/teleport story gating.
+  - Farm row and complete sparkles vs. the console camera.
+  - Bloom comfort at 1024x768/widescreen; a standalone build.

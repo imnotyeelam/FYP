@@ -44,6 +44,8 @@ namespace Fyp.Development.EnvironmentV2.Production
         [Tooltip("Extra warmth on top of the original look once the portal is restored.")]
         [Range(0f, 20f)] public float restoredWarmth = 4f;
         [Range(.5f, 10f)] public float transitionSeconds = 4f;
+        [Tooltip("V3: slower colour return for the Final Portal climax (starts when restoration begins).")]
+        [Range(.5f, 12f)] public float restoredTransitionSeconds = 6f;
 
         public AtmosphereState Current { get; private set; }
         public Look Shown => shown;
@@ -53,6 +55,8 @@ namespace Fyp.Development.EnvironmentV2.Production
 
         ColorAdjustments colorAdjustments;
         WhiteBalance whiteBalance;
+        Bloom bloom;
+        float baselineBloom = .3f, surgeExposure, surgeBloom, surgeStart = -1f, surgeSeconds = 1f;
         Look shown, from, to;
         float levelFrom, levelTo;
         float progressT = 1f;
@@ -75,6 +79,12 @@ namespace Fyp.Development.EnvironmentV2.Production
             if (profile == null) return false;
             profile.TryGet(out colorAdjustments);
             profile.TryGet(out whiteBalance);
+            if (Application.isPlaying)
+            {
+                // Runtime copy only: a Bloom override used for brief magic surges (off until a surge plays).
+                if (!profile.TryGet(out bloom)) { bloom = profile.Add<Bloom>(false); bloom.active = true; }
+                if (baselineProfile != null && baselineProfile.TryGet(out Bloom b) && b.intensity.overrideState) baselineBloom = b.intensity.value;
+            }
             return colorAdjustments != null;
         }
 
@@ -146,24 +156,54 @@ namespace Fyp.Development.EnvironmentV2.Production
             {
                 Current = state;
                 from = shown; to = LookFor(state); progressT = 0f;
+                activeTransition = state == AtmosphereState.MagicRestored ? restoredTransitionSeconds : transitionSeconds;
                 levelFrom = RestorationAmount; levelTo = LevelOf(state);
             }
             if (progressT < 1f)
             {
-                progressT = Mathf.Min(1f, progressT + Time.unscaledDeltaTime / Mathf.Max(.01f, transitionSeconds));
+                progressT = Mathf.Min(1f, progressT + Time.unscaledDeltaTime / Mathf.Max(.01f, activeTransition));
                 float e = progressT * progressT * (3f - 2f * progressT);
                 shown = Look.Lerp(from, to, e);
                 RestorationAmount = Mathf.Lerp(levelFrom, levelTo, e);
                 Apply(shown);
             }
+            else if (surgeStart >= 0f) Apply(shown);
+        }
+
+        float activeTransition = 4f;
+
+        /// <summary>V3: a brief, gentle brightening (exposure + bloom) that rises quickly and fades out.
+        /// Presentation only; Play Mode only; the underlying atmosphere state is unchanged.</summary>
+        public void Surge(float exposure, float bloomBoost, float seconds)
+        {
+            if (!Application.isPlaying) return;
+            if (!initialised) SnapToProgression();
+            surgeExposure = Mathf.Clamp(exposure, 0f, .5f);
+            surgeBloom = Mathf.Clamp(bloomBoost, 0f, .6f);
+            surgeSeconds = Mathf.Max(.2f, seconds);
+            surgeStart = Time.unscaledTime;
+        }
+
+        float SurgeWeight()
+        {
+            if (surgeStart < 0f) return 0f;
+            float t = (Time.unscaledTime - surgeStart) / surgeSeconds;
+            if (t >= 1f) { surgeStart = -1f; return 0f; }
+            return t < .15f ? Mathf.SmoothStep(0f, 1f, t / .15f) : 1f - Mathf.SmoothStep(0f, 1f, (t - .15f) / .85f);
         }
 
         void Apply(Look look)
         {
             if (colorAdjustments == null) return;
+            float w = Application.isPlaying ? SurgeWeight() : 0f;
             colorAdjustments.active = true;
             colorAdjustments.saturation.Override(look.saturation);
-            colorAdjustments.postExposure.Override(look.postExposure);
+            colorAdjustments.postExposure.Override(look.postExposure + surgeExposure * w);
+            if (bloom != null)
+            {
+                bloom.intensity.overrideState = w > 0f;
+                bloom.intensity.value = baselineBloom + surgeBloom * w;
+            }
             if (whiteBalance != null) { whiteBalance.active = true; whiteBalance.temperature.Override(look.temperature); }
         }
 

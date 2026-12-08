@@ -87,6 +87,8 @@ namespace Fyp.Development.Progress
         public event Action Finished;
         /// <summary>Optional hook run after the restoration and before the completion screen (main storyline).</summary>
         [NonSerialized] public Func<IEnumerator> beforeEnding;
+        /// <summary>Presentation hook (Visual Polish V3): raised once at the restored-portal moment, with the portal focus.</summary>
+        [NonSerialized] public Action<Vector3> portalRestored;
 
         readonly List<Behaviour> suspended = new List<Behaviour>();
         readonly List<GameObject> spawned = new List<GameObject>();
@@ -191,6 +193,7 @@ namespace Fyp.Development.Progress
 
             // ~5.7-9 s: the restored portal; Recursive Magic is whole again. The gold and blue streams keep
             // circling inside the arch afterwards as the lasting "restored" state.
+            portalRestored?.Invoke(focus);
             if (restoredAura != null) Keep(Instantiate(restoredAura, focus, Quaternion.identity));
             StartFlow(focus, side);
             if (callingImpact != null) Keep(Instantiate(callingImpact, focus + side * 1.2f, Quaternion.identity));
