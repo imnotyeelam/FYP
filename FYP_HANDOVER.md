@@ -2091,3 +2091,29 @@ Checkpoint (the only one): `LocalBackups/Storyline_e197d09/CozyWoodland_Producti
   - Readability in Dormant: paths, Magic Books, teleport stones and labels, bridge/jump/staff/farm highlights, fragment gold/blue.
   - Ruin I, Ruin II and farm interiors (the same global grade applies everywhere).
   - 1024x768 and widescreen; a standalone build.
+
+## 51. Visual Polish V2: ambient environment animation (9 Dec 2026), awaiting owner approval (uncommitted)
+
+V1 was committed as `0b83951`. Its four presets are unchanged. V2 is presentation-only and Play-Mode-only: nothing reads or writes progression, and every effect restores its baseline on disable.
+
+- **New components** in `EnvironmentV2/Production/Runtime/`:
+  - `AmbientMotionGroup`: one driver per region with a list of visual transforms. Each item has a bob amplitude, period, spin and sway. Phases and periods are deterministic (FNV hash of name + sibling), and the authored local pose is the baseline.
+  - `AmbientEmissionPulse`: one runtime copy per source crystal material. It scales `_EmissionColor` intensity only, so the hue is kept. The default breath is 6 s, ±25%, multiplied by 0.8 when Dormant up to 1.15 when Restored. Original shared materials are restored and copies destroyed on disable; no material assets are modified.
+  - `AmbientMagicParticles`: on a `ParticleSystem`, it lerps the rate and alpha between Dormant and Restored using `WorldMagicVisualController.RestorationAmount`. `RestorationAmount` is a new 0..1 property, eased with the atmosphere transition and also driven by the Editor preview.
+- **Scene:** an `Ambient_V2` object under each of `CWP_Production`, `Region_Ruin01`, `Region_Ruin02` and `Region_MagicFarm`, holding the motion and pulse components plus the mote systems.
+  - **Diamonds:** `Diamondo_FragmentOfCalling` and `FragmentOfReturningMagic` are visual-only; collection uses the separate `CollectionPoint`/`FragmentCollectionPoint`. Settings: 0.2 m, 4 s, 20°/s. The vendor `SimpleGemsAnim` on these two instances is disabled (it had an 86°/s spin, and the Ruin II gem floated 1.9 m and scaled). The vendor script itself is unchanged.
+  - **Floating decor:** 81 objects with no colliders and no scripts, not under `Gameplay`. Small shards/crystals (53): 0.15 m, 4.5 s, 10°/s spin, 3° sway. Medium (23): 0.10 m, 6 s, 2°. Large float stones (5): 0.06 m, 8 s, 1°. **Batching Static was cleared** on these objects and the two diamonds so they can move; other static flags are kept.
+  - **Broken portal:** it already had restoration-aware idle motion (`PortalReconstruction`). Only its Inspector values were raised: bob 0.07→0.11, sway 2.5→3.5, debris bob 0.035→0.05. Its stop/reconstruct sequence is untouched.
+  - **Crystal pulse:** 130 decorative renderers using `M_CW_Crystal_Blue/Amber/Violet` or `M_CW_Magic_Violet`, including the Ritual Chamber `R2_Crystals`. Anything under `Gameplay` or a scripted object is excluded: staffs, teleport stones, portal runes, the shrine glow.
+  - **Motes:** soft additive points using the existing `Hovl Studio/.../Point11bcg.mat`, no shadows, max 80 each. Locations: Central Sanctuary, Ancient Tree, Skyward (Ruin I) and Tidewell (Ruin II) hub entrances, the Ritual Chamber, the Magic Farm. Dormant 0.8–1.5/s rising to 3.5–6/s when Restored. The Ancient Tree itself is untouched (no gold).
+- **Skipped (unsupported):** water (`M_CW_Water*`) and vegetation (`M_CW_Leaf*/Grass*/Bush`) are plain URP Lit with no wind, flow or scroll properties. Adding motion would need shader replacement, which is out of scope.
+- **Validation:**
+  - Compile clean, Console clean.
+  - Play check: all four motion groups move, max offset ≤ 0.15 m. Pulses use runtime copies (`isAsset=False`). All six mote systems play. Rate goes 1.5 → 3.0 at 1/2.
+  - The scene is not dirty after Play Mode, and the `M_CW_Crystal_Blue` asset emission is unchanged.
+  - The player loop was throttled while the editor was unfocused, so Updates were stepped manually.
+- **Remaining manual tests:**
+  - Real-time feel and readability at each atmosphere state. Motes must not distract during code, dialogue or feedback UI.
+  - Diamonds during reveal and collection; the portal levitation stop and reconstruction with the stronger bob.
+  - Jump route readability with the moving R1_MagicLeap crystals.
+  - Frame time in a standalone build. Static batching was removed for 83 small objects.

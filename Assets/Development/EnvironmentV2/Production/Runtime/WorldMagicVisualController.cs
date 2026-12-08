@@ -47,10 +47,14 @@ namespace Fyp.Development.EnvironmentV2.Production
 
         public AtmosphereState Current { get; private set; }
         public Look Shown => shown;
+        /// <summary>0 = Dormant .. 1 = Magic Restored, eased with the same transition (for ambient effects).</summary>
+        public float RestorationAmount { get; private set; }
+        static float LevelOf(AtmosphereState s) => (int)s / 3f;
 
         ColorAdjustments colorAdjustments;
         WhiteBalance whiteBalance;
         Look shown, from, to;
+        float levelFrom, levelTo;
         float progressT = 1f;
         bool initialised;
 
@@ -117,6 +121,7 @@ namespace Fyp.Development.EnvironmentV2.Production
             if (!Bind()) return;
             Current = Evaluate();
             shown = from = to = LookFor(Current);
+            RestorationAmount = levelFrom = levelTo = LevelOf(Current);
             progressT = 1f;
             initialised = true;
             Apply(shown);
@@ -129,6 +134,7 @@ namespace Fyp.Development.EnvironmentV2.Production
             {
                 if (colorAdjustments == null && !Bind()) return;
                 shown = LookFor((AtmosphereState)previewState);
+                RestorationAmount = LevelOf((AtmosphereState)previewState);
                 Apply(shown);
                 return;
             }
@@ -140,12 +146,14 @@ namespace Fyp.Development.EnvironmentV2.Production
             {
                 Current = state;
                 from = shown; to = LookFor(state); progressT = 0f;
+                levelFrom = RestorationAmount; levelTo = LevelOf(state);
             }
             if (progressT < 1f)
             {
                 progressT = Mathf.Min(1f, progressT + Time.unscaledDeltaTime / Mathf.Max(.01f, transitionSeconds));
                 float e = progressT * progressT * (3f - 2f * progressT);
                 shown = Look.Lerp(from, to, e);
+                RestorationAmount = Mathf.Lerp(levelFrom, levelTo, e);
                 Apply(shown);
             }
         }
