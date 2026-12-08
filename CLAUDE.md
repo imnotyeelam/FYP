@@ -2,6 +2,11 @@
 
 Read `FYP_HANDOVER.md` before modifying anything. It documents the audited baseline, exact progression rules, known camera wiring issue, historical checks, and pending manual tests. Verify current source/scene state before relying on historical reports.
 
+## Current checkpoint and development order (owner, 9 Dec 2026)
+
+- Checkpoint: commit "Complete storyline, cinematics and interaction polish" on `fyp2-claude-development`. It contains the approved storyline (storybook, cinematics, Ancient Tree dialogue with typewriter input, objective HUD, ending) and the final playtest interaction fixes. See `FYP_HANDOVER.md` sections 47-49.
+- Next phases, in order: **Visual Polish** (see handover section 48), then **Ruin III**, **Audio Design**, **Menu Systems** and **release preparation**. Do not start a phase until the owner asks.
+
 ## Permanent workflow (owner rule, 7 Dec 2026)
 
 - Target production scene: `Assets/Scenes/CozyWoodland_Production.unity`. All environments and migrated gameplay go directly into it under dedicated region roots at non-overlapping origins (Hub 0,0,0; Magic Farm 1500,0,1500; Ruin I -1500,0,0; Ruin II 1500,0,0; Ruin III 0,0,-1500). Reuse its shared Player, Camera, UI, AI, progression and teleport systems. No new Unity preview scenes; Blender sources stay separate per region.
@@ -45,6 +50,7 @@ Read `FYP_HANDOVER.md` before modifying anything. It documents the audited basel
 - Ruin 2 fragment requires **both** completed staff restoration/empty stack **and** complete farm invariants; reveal in chamber, collect manually once.
 - Original Ruin 2 stone owns lock -> farm -> collect requirement -> hub routing. Disabled `MagicalFarmGateway` retains data; do not re-enable/register it or the legacy return entrance as duplicate targets.
 - One explicit shared tracker, idempotent known-ID collection, shared timed toast. Final Portal requires **Ruin01 AND Ruin02**, never an arbitrary count or all three. Preserve direct `RestoreMagic()` guard and once-only arch swap; keep legacy quiz disabled at this gate.
+- Storyline (`Assets/Development/Story/`) only reads gameplay state; it must never grant, gate or change progression. Events play once per session, never during modal UI/challenges/teleports; text lives in `StoryScript`.
 - `_Archived_Objects` intentionally contains five inactive old visuals. Hidden/disabled objects may retain live references or runtime roles; investigate before cleanup.
 
 ## Unity MCP and editing safety

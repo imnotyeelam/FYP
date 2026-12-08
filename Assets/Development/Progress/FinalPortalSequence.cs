@@ -85,6 +85,8 @@ namespace Fyp.Development.Progress
         public bool HasCompleted => restoration != null && restoration.fragmentProgress != null && restoration.fragmentProgress.IsMainStoryCompleted;
         public float LastSequenceSeconds { get; private set; }
         public event Action Finished;
+        /// <summary>Optional hook run after the restoration and before the completion screen (main storyline).</summary>
+        [NonSerialized] public Func<IEnumerator> beforeEnding;
 
         readonly List<Behaviour> suspended = new List<Behaviour>();
         readonly List<GameObject> spawned = new List<GameObject>();
@@ -199,6 +201,8 @@ namespace Fyp.Development.Progress
             yield return Animate(3f, t => { if (audioSource != null && audioSource.clip == endingMusic) audioSource.volume = musicVolume * .6f * t; });
 
             LastSequenceSeconds = Time.unscaledTime - started;
+            // Optional story interlude (StoryDirector): reveal shot and the guardian's final dialogue.
+            if (beforeEnding != null) { var interlude = beforeEnding(); if (interlude != null) yield return interlude; }
             yield return ShowEnding(true);
         }
 

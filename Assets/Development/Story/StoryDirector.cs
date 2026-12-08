@@ -1,0 +1,392 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Fyp.Development.Progress;
+using Fyp.Development.Recursion;
+
+namespace Fyp.Development.Story
+{
+    /// <summary>Main storyline for the production scene. It reads the existing gameplay state (fragment tracker,
+    /// challenge controllers, player region) and never changes it: events only present dialogue, camera moves and
+    /// objectives. Each event plays once per playthrough (scene session); an event whose condition is met while
+    /// a challenge, teleport or modal UI is active simply waits until it is safe.</summary>
+    [DefaultExecutionOrder(100)]
+    public sealed class StoryDirector : MonoBehaviour
+    {
+        public enum Region { Unknown, Hub, Ruin1, Ruin2, Farm }
+
+        [Header("Story content (edit freely)")]
+        public StoryPage[] pages = StoryScript.DefaultPages();
+        public StoryEvent[] events = StoryScript.DefaultEvents();
+
+        [Header("Flow")]
+        [Tooltip("Plays the storybook and opening cinematic on Play. A future Main Menu can turn this off and call BeginNewPlaythrough().")]
+        public bool playOpeningOnStart = true;
+        [Tooltip("Opening cinematic shots as start/end anchor pairs (0-1, 2-3, ...).")]
+        public Transform[] openingShots;
+        public float[] openingShotSeconds = { 3.4f, 3.2f, 2.6f };
+        public Transform endingPose;
+        public Transform sanctuaryCentre;
+        [Min(4f)] public float sanctuaryRadius = 19f;
+        [Min(0f)] public float arrivalSettleSeconds = 1.2f;
+        [Tooltip("Screen messages that share the HUD's corner (e.g. the red blocking toast). The HUD fades out while any is visible.")]
+        public GameObject[] hudBlockers;
+
+        [Header("Views")]
+        public StorybookView storybook;
+        public StoryDialogueView dialogue;
+        public StoryObjectiveHud hud;
+        public StoryCamera storyCamera;
+
+        [Header("Existing gameplay state (read only)")]
+        public FragmentProgressTracker progress;
+        public Transform player;
+        public FinalPortalSequence finalPortal;
+        public InteractionHintManager interactionManager;
+        public AncientSpellbookUI ruin1Book;
+        public BridgePracticeController bridge;
+        public Ruin01MagicJumpController jump;
+        public Ruin02SpellbookUI ruin2Book;
+        public Ruin02PracticeController staffPractice;
+        public Ruin02AirRestoration staffRestoration;
+        public Ruin02HarvestConsole harvest;
+
+        readonly HashSet<string> done = new HashSet<string>();
+        bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed;
+        Region region = Region.Unknown;
+        float regionSince;
+        CharacterController playerController;
+
+        public bool IsBusy => busy;
+        public Region CurrentRegion => region;
+        public bool HasPlayed(string id) => done.Contains(id);
+        public string CurrentObjective { get; private set; }
+
+        void Awake()
+        {
+            if (player != null) playerController = player.GetComponent<CharacterController>();
+            if (finalPortal != null) { finalPortal.beforeEnding = EndingInterlude; finalPortal.Finished += OnEndingClosed; }
+        }
+
+        void OnDestroy()
+        {
+            if (finalPortal != null) { if (finalPortal.beforeEnding == (System.Func<IEnumerator>)EndingInterlude) finalPortal.beforeEnding = null; finalPortal.Finished -= OnEndingClosed; }
+        }
+
+        void Start()
+        {
+            if (playOpeningOnStart) BeginNewPlaythrough();
+            else done.Add(StoryScript.Opening);
+        }
+
+        /// <summary>Extension point for the Main Menu: clears narrative state (not gameplay) and plays the opening.</summary>
+        public void BeginNewPlaythrough()
+        {
+            StopAllCoroutines();
+            done.Clear(); ruin1BookSeen = ruin2StudySeen = bridgeCrossed = harvestConsoleUsed = false; busy = false;
+            StartCoroutine(RunOpening());
+        }
+
+        StoryEvent Find(string id)
+        {
+            if (events != null) foreach (var e in events) if (e != null && e.id == id) return e;
+            return null;
+        }
+
+        // ---------------------------------------------------------------- state reading
+
+        bool Has(string fragment) => progress != null && progress.HasFragment(fragment);
+        bool BridgeComplete => bridge != null && bridge.IsComplete;
+        bool JumpComplete => jump != null && jump.JumpChallengeCompleted;
+        bool BridgeGuideDone => bridge != null && bridge.GuidedLessonCompleted;
+        bool JumpGuideDone => jump != null && jump.jumpGuide != null && jump.jumpGuide.IsCompleted;
+        bool StaffGuideDone => staffPractice != null && staffPractice.GuidedLessonCompleted;
+        bool HarvestGuideDone => harvest == null || harvest.guide == null || harvest.guide.GuidedLessonCompleted;
+        bool StaffComplete => staffPractice != null && staffPractice.IsSolved && staffRestoration != null &&
+                              staffRestoration.RestoredCount == 4 && !staffRestoration.IsPlaying;
+        bool FarmComplete => harvest != null && harvest.simulation != null && harvest.simulation.IsComplete;
+        bool PortalStarted => finalPortal != null && (finalPortal.IsBusy || finalPortal.HasCompleted ||
+                              (finalPortal.restoration != null && finalPortal.restoration.HasStartedRestoration));
+        bool StoryComplete => progress != null && progress.IsMainStoryCompleted;
+
+        static Region RegionOf(Vector3 p)
+        {
+            if (p.x < -750f) return Region.Ruin1;
+            if (p.x > 750f) return p.z > 750f ? Region.Farm : Region.Ruin2;
+            if (Mathf.Abs(p.z) < 750f) return Region.Hub;
+            return Region.Unknown; // reserved (Ruin III)
+        }
+
+        bool InSanctuary
+        {
+            get
+            {
+                if (player == null) return false;
+                Vector3 c = sanctuaryCentre != null ? sanctuaryCentre.position : Vector3.zero;
+                Vector3 d = player.position - c; d.y = 0f;
+                return d.sqrMagnitude <= sanctuaryRadius * sanctuaryRadius;
+            }
+        }
+
+        /// <summary>True when no challenge, simulation, modal panel, teleport or other sequence is active.</summary>
+        bool SafeToPresent()
+        {
+            if (busy || player == null || !CursorManager.allowCursorLock) return false;
+            if (playerController != null && !playerController.enabled) return false;
+            if (Time.unscaledTime - regionSince < arrivalSettleSeconds) return false;
+            if (finalPortal != null && finalPortal.IsBusy) return false;
+            if (interactionManager != null && interactionManager.modalPanels != null)
+                foreach (var panel in interactionManager.modalPanels) if (panel != null && panel.activeInHierarchy) return false;
+            if (bridge != null && (bridge.IsOpen || bridge.ClosePending)) return false;
+            if (jump != null && (jump.IsOpen || jump.IsPlaying)) return false;
+            if (ruin1Book != null && ruin1Book.IsBookOpen) return false;
+            if (ruin2Book != null && ruin2Book.IsBookOpen) return false;
+            if (staffPractice != null && (staffPractice.IsOpen || staffPractice.IsCinematicActive)) return false;
+            if (staffRestoration != null && staffRestoration.IsPlaying) return false;
+            if (harvest != null && (harvest.IsOpen || (harvest.simulation != null && harvest.simulation.IsRunning))) return false;
+            return true;
+        }
+
+        // ---------------------------------------------------------------- objectives
+
+        string ComputeObjective()
+        {
+            if (StoryComplete) return StoryScript.Objectives.Explore;
+            bool r1 = Has(FragmentProgressTracker.Ruin01), r2 = Has(FragmentProgressTracker.Ruin02);
+            switch (region)
+            {
+                // Most advanced reliable milestone first, so out-of-order progress always shows the right next step.
+                case Region.Ruin1:
+                    if (r1) return StoryScript.Objectives.ReturnHub;
+                    if (JumpComplete) return StoryScript.Objectives.CollectCalling;
+                    if (JumpGuideDone) return StoryScript.Objectives.CastJump;
+                    if (bridgeCrossed) return StoryScript.Objectives.LearnJump;
+                    if (BridgeComplete) return StoryScript.Objectives.CrossBridge;
+                    if (BridgeGuideDone) return StoryScript.Objectives.CastBridge;
+                    if (ruin1BookSeen) return StoryScript.Objectives.LearnBridge;
+                    return StoryScript.Objectives.ReadSpellbook;
+                case Region.Ruin2:
+                    if (r2) return StoryScript.Objectives.ReturnHub;
+                    if (FarmComplete) return StoryScript.Objectives.CollectReturning;
+                    if (StaffComplete) return StoryScript.Objectives.EnterFarm;
+                    if (StaffGuideDone) return StoryScript.Objectives.RestoreStaffs;
+                    if (ruin2StudySeen) return StoryScript.Objectives.LearnReturning;
+                    return StoryScript.Objectives.InspectMagicBook;
+                case Region.Farm:
+                    if (FarmComplete) return StoryScript.Objectives.ReturnChamber;
+                    int rows = harvest != null && harvest.simulation != null ? harvest.simulation.CompletedRows : 0;
+                    if (rows >= 2) return StoryScript.Objectives.HarvestRow3;
+                    if (rows == 1) return StoryScript.Objectives.HarvestRow2;
+                    if (harvestConsoleUsed || HarvestGuideDone) return StoryScript.Objectives.UseConsole;
+                    return StoryScript.Objectives.LearnHarvest;
+                default:
+                    if (r1 && r2) return done.Contains(StoryScript.G_FinalPortal) ? StoryScript.Objectives.RestorePortal : StoryScript.Objectives.ReturnSanctuary;
+                    if (r1) return StoryScript.Objectives.TravelTidewell;
+                    if (!r2 && !done.Contains(StoryScript.A_Sanctuary)) return StoryScript.Objectives.FindSanctuary;
+                    return StoryScript.Objectives.TravelSkyward;
+            }
+        }
+
+        // ---------------------------------------------------------------- update
+
+        void Update()
+        {
+            if (player == null) return;
+            var now = RegionOf(player.position);
+            if (now != region) { region = now; regionSince = Time.unscaledTime; }
+
+            if (ruin1Book != null && (ruin1Book.IsBookOpen || ruin1Book.GuidedLessonCompleted)) ruin1BookSeen = true;
+            if (bridge != null && (bridge.IsOpen || bridge.IsComplete)) ruin1BookSeen = true;
+            if (ruin2Book != null && ruin2Book.IsBookOpen) ruin2StudySeen = true;
+            // Ruin II guidance: the Magic Book comes first; only a solved staff (out-of-order progress) also counts.
+            if (staffPractice != null && staffPractice.IsSolved) ruin2StudySeen = true;
+            // Bridge crossed: the bridge is restored and the player has reached the Magic Leap plateau.
+            if (!bridgeCrossed && BridgeComplete && region == Region.Ruin1 && jump != null && jump.jumpStartPoint != null)
+            {
+                Vector3 toJump = player.position - jump.jumpStartPoint.position; toJump.y = 0f;
+                if (toJump.sqrMagnitude < 40f * 40f || JumpGuideDone || JumpComplete) bridgeCrossed = true;
+            }
+            if (harvest != null && (harvest.IsOpen || (harvest.simulation != null && (harvest.simulation.IsRunning || harvest.simulation.CompletedRows > 0))))
+                harvestConsoleUsed = true;
+
+            CurrentObjective = ComputeObjective();
+            if (hud != null)
+            {
+                hud.Set(CurrentObjective, "Fragments collected: " + (progress != null ? progress.FinalPortalProgress : "0/2"));
+                hud.Visible = done.Contains(StoryScript.Opening) && !busy && SafeToShowHud();
+            }
+
+            if (!busy && done.Contains(StoryScript.Opening) && SafeToPresent())
+            {
+                var next = NextEvent();
+                if (next != null) StartCoroutine(RunEvent(next));
+            }
+        }
+
+        bool SafeToShowHud()
+        {
+            if (!CursorManager.allowCursorLock) return false;
+            if (finalPortal != null && finalPortal.IsBusy) return false;
+            if (hudBlockers != null)
+                foreach (var b in hudBlockers) if (b != null && b.activeInHierarchy) return false;
+            if (interactionManager != null && interactionManager.modalPanels != null)
+                foreach (var panel in interactionManager.modalPanels) if (panel != null && panel.activeInHierarchy) return false;
+            return true;
+        }
+
+        /// <summary>Picks the next eligible event. Out-of-order progress (Developer Mode) completes stale events silently.</summary>
+        StoryEvent NextEvent()
+        {
+            bool r1 = Has(FragmentProgressTracker.Ruin01), r2 = Has(FragmentProgressTracker.Ruin02);
+            switch (region)
+            {
+                case Region.Hub:
+                    if (!done.Contains(StoryScript.A_Sanctuary) && (r1 || r2)) done.Add(StoryScript.A_Sanctuary);
+                    if (!done.Contains(StoryScript.A_Sanctuary) && InSanctuary) return Find(StoryScript.A_Sanctuary);
+                    if (r1 && r2 && !done.Contains(StoryScript.C_Ruin1Complete)) done.Add(StoryScript.C_Ruin1Complete);
+                    if (r1 && !r2 && !done.Contains(StoryScript.C_Ruin1Complete)) return Find(StoryScript.C_Ruin1Complete);
+                    if (r1 && r2)
+                    {
+                        if (PortalStarted || StoryComplete) { done.Add(StoryScript.F_Ruin2Complete); done.Add(StoryScript.G_FinalPortal); return null; }
+                        if (!done.Contains(StoryScript.F_Ruin2Complete)) return Find(StoryScript.F_Ruin2Complete);
+                        if (!done.Contains(StoryScript.G_FinalPortal) && InSanctuary) return Find(StoryScript.G_FinalPortal);
+                    }
+                    return null;
+                case Region.Ruin1:
+                    if (done.Contains(StoryScript.B_Ruin1Arrival)) return null;
+                    if (r1) { done.Add(StoryScript.B_Ruin1Arrival); return null; }
+                    return Find(StoryScript.B_Ruin1Arrival);
+                case Region.Ruin2:
+                    if (done.Contains(StoryScript.D_Ruin2Arrival)) return null;
+                    if (r2) { done.Add(StoryScript.D_Ruin2Arrival); return null; }
+                    return Find(StoryScript.D_Ruin2Arrival);
+                case Region.Farm:
+                    if (done.Contains(StoryScript.E_FarmArrival)) return null;
+                    if (FarmComplete) { done.Add(StoryScript.E_FarmArrival); return null; }
+                    return Find(StoryScript.E_FarmArrival);
+            }
+            return null;
+        }
+
+        // ---------------------------------------------------------------- control
+
+        void Lock()
+        {
+            InteractionHintManager.Instance?.HideAll();
+            if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
+            else { CursorManager.allowCursorLock = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+        }
+
+        void Unlock()
+        {
+            if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(false);
+            else { CursorManager.allowCursorLock = true; Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
+        }
+
+        // ---------------------------------------------------------------- sequences
+
+        IEnumerator RunEvent(StoryEvent e)
+        {
+            busy = true;
+            done.Add(e.id); // completed even when skipped; never replays
+            Lock();
+            bool cameraMoves = storyCamera != null && (e.poseDuring != null || e.lookDuring != null || e.lookAfter != null);
+            if (cameraMoves) storyCamera.Take();
+            if (cameraMoves && e.poseDuring != null) yield return storyCamera.BlendTo(e.poseDuring, 1.6f);
+            else if (cameraMoves && e.lookDuring != null) yield return storyCamera.LookAt(e.lookDuring, 1.4f, 0f);
+
+            if (dialogue != null) yield return dialogue.Play(e.speaker, e.lines);
+            bool skipped = dialogue != null && dialogue.Skipped;
+
+            if (cameraMoves)
+            {
+                if (!skipped && e.lookAfter != null)
+                {
+                    yield return storyCamera.LookAt(e.lookAfter, 1.7f, 9f, 0f);
+                    yield return StoryCamera.Wait(1.1f);
+                }
+                yield return storyCamera.Release(skipped ? .45f : 1.1f, false);
+            }
+            Unlock();
+            busy = false;
+        }
+
+        IEnumerator RunOpening()
+        {
+            busy = true;
+            yield return null; // after CursorManager.Start has locked the cursor
+            Lock();
+            if (storyCamera != null) storyCamera.SetFade(0f);
+            if (storybook != null) yield return storybook.Run(pages);
+
+            // Storybook -> black -> the real Woodland.
+            if (storyCamera != null) yield return storyCamera.Fade(1f, .8f);
+            if (storybook != null) storybook.Close();
+
+            if (storyCamera != null && openingShots != null && openingShots.Length >= 2)
+            {
+                storyCamera.Take();
+                storyCamera.ShowSkip(true);
+                cinematicSkipArmedAt = Time.unscaledTime + .4f;
+                for (int s = 0; s + 1 < openingShots.Length; s += 2)
+                {
+                    float seconds = openingShotSeconds != null && s / 2 < openingShotSeconds.Length ? openingShotSeconds[s / 2] : 3f;
+                    float fadeIn = s == 0 ? .9f : .6f, fadeOut = .6f;
+                    // The drift starts as the screen fades in and is still moving while it fades out (no holds).
+                    var drift = storyCamera.Drift(openingShots[s], openingShots[s + 1], seconds + .15f, true);
+                    StartCoroutine(drift); // places the camera on the start anchor immediately
+                    yield return storyCamera.Fade(0f, fadeIn);
+                    yield return StoryCamera.Wait(Mathf.Max(.3f, seconds - fadeIn - fadeOut), SkipPressed);
+                    // Soft dip to black between shots while moving; the next shot is placed while fully black.
+                    if (!SkipPressed()) yield return storyCamera.Fade(1f, fadeOut);
+                    StopCoroutine(drift);
+                    if (SkipPressed()) break;
+                }
+                storyCamera.ShowSkip(false);
+                if (storyCamera.fade != null && storyCamera.fade.color.a < .99f) yield return storyCamera.Fade(1f, .25f);
+                // Back behind the player in the normal third-person view, then fade in.
+                storyCamera.Restore(true);
+                yield return null; // one frame for the follow camera to settle behind the player
+                yield return storyCamera.Fade(0f, .8f);
+            }
+            else if (storyCamera != null) yield return storyCamera.Fade(0f, .6f);
+
+            done.Add(StoryScript.Opening);
+            regionSince = Time.unscaledTime;
+            Unlock();
+            busy = false;
+        }
+
+        float cinematicSkipArmedAt;
+
+        // Space skips only the environment cinematic (never narration). Each press is consumed once (StoryTypewriter),
+        // so the press that finished the storybook cannot carry over.
+        bool SkipPressed()
+        {
+            if (storyCamera == null) return false;
+            if (!storyCamera.SkipRequested && Time.unscaledTime >= cinematicSkipArmedAt && StoryTypewriter.ConsumeSpace())
+                storyCamera.SkipRequested = true;
+            return storyCamera.SkipRequested;
+        }
+
+        /// <summary>Called by FinalPortalSequence after the restoration and before its completion screen.
+        /// The sequence still owns the camera and controls; this only adds the reveal shot and the final dialogue.</summary>
+        IEnumerator EndingInterlude()
+        {
+            busy = true;
+            done.Add(StoryScript.G_FinalPortal);
+            done.Add(StoryScript.H_Ending);
+            if (finalPortal != null && finalPortal.narrationGroup != null)
+                for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / .4f) { finalPortal.narrationGroup.alpha = Mathf.Min(finalPortal.narrationGroup.alpha, 1f - t); yield return null; }
+            if (finalPortal != null && finalPortal.narrationGroup != null) finalPortal.narrationGroup.alpha = 0f;
+            if (storyCamera != null && endingPose != null) yield return storyCamera.BlendTo(endingPose, 3.2f);
+            if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
+            var e = Find(StoryScript.H_Ending);
+            if (dialogue != null && e != null) yield return dialogue.Play(e.speaker, e.lines);
+            busy = false;
+        }
+
+        void OnEndingClosed() { regionSince = Time.unscaledTime; }
+    }
+}

@@ -47,7 +47,9 @@ namespace Fyp.Development.Recursion
         bool[] hiddenRendererStates;
         public bool UsesSharedInteraction => true;
         public Transform InteractionOrigin => transform;
-        public float SharedInteractionRange => 3f;
+        [Tooltip("Shared E range from the console marker (just in front of the Harvest Console board).")]
+        [Min(1f)] public float interactionRange = 3.5f;
+        public float SharedInteractionRange => interactionRange;
         public bool CanSharedInteract => isActiveAndEnabled && !IsOpen && simulation != null && (guide == null || !guide.IsOpen) &&
             !simulation.IsRunning && player != null && CursorManager.allowCursorLock;
         [Tooltip("Phase D: the Simulation Guide must be finished (explicit Finish) before the challenge opens.")]

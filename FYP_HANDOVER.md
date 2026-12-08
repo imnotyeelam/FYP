@@ -1957,3 +1957,98 @@ Checkpoint (the only one): `LocalBackups/PlaytestFeedback_0ec3850/` (scene and P
 - **Ruin II**: EntrySpawn yaw 22°, so the Magic Book is in view on arrival; the camera is aligned on arrival from the hub and the farm. Stones are split: the original `ReturnInteractionPoint` = `Ruin02ReturnGate.Route.HubOnly` ("Return to Main Hub", needs the fragment); the new `Interactables/MagicalFarmGatewayStone` = `FarmOnly` (green rune, needs the staff restoration; registered in IHM, 17 targets). Prerequisites are those of the original state machine; `MagicalFarmGateway` remains disabled.
 - **Hub feedback**: `Production_Gameplay/HubShrineCompletionGlow/ShrineGlow_Ruin01|Ruin02` (`FragmentShrineGlow`) brighten the Skyward (32 renderers) and Tidewell (11) emissive materials and accent lights on collection, and at load if already collected. Presentation only; the Final Portal rule is unchanged.
 - Validation run: compile clean; 0 missing scripts; no null jump references; Edit Mode renders of the jump panel, simulation view and Ruin II arrival; `MagicWorld_Development` SHA1 unchanged. **Not run:** Play Mode, editor J2/H checks (they may assume the old jump panel/text and inputs 1..6 and need review before use).
+
+## 47. Main storyline "The Broken Portal" (8 Dec 2026), ready for manual playtest (uncommitted)
+
+Checkpoint (the only one): `LocalBackups/Storyline_e197d09/CozyWoodland_Production_preStoryline.unity` (scene at `e197d09`). Installer (no menu item, one-shot, refuses Play Mode, a dirty scene or a second run): `Development/Story/Editor/StorylineInstaller.cs` `Install()`. Do not re-run it.
+
+- **Code** (`Assets/Development/Story/`, namespace `Fyp.Development.Story`):
+  - `StoryScript`: all narration, dialogue and objective text.
+  - `StoryDirector`: triggers, once-per-playthrough rules, objectives.
+  - `StorybookView`, `StoryDialogueView`, `StoryObjectiveHud`, `StoryCamera` (fade, cinematic Skip, Main Camera takeover and hand-back to `CwpThirdPersonCamera`).
+  - `StoryUi`: layout helpers.
+  - `FinalPortalSequence` gained one non-serialized hook, `beforeEnding`, which runs after the restoration and before the completion screen.
+- **Scene objects:**
+  - `Production_Gameplay/Story` holds the director and `CinematicAnchors`: 3 opening shot pairs, the ending pose, `SanctuaryCentre` (0, 0, -10; radius 19), and focus points for the tree, Skyward/Tidewell entrances and Broken Portal.
+  - The farm overview reuses `FarmCameraView`.
+  - New root `StoryCanvas` (overlay, sort 40) holds `ObjectiveHud`, `Dialogue`, `Storybook` and `CinematicOverlay`.
+  - The Final Portal ending text is now "THE BROKEN PORTAL / Magic Restored / theme / Fragments Collected: 2/2 / Main Adventure Completed", using the existing panel and its Continue Exploring button.
+- **Flow:**
+  - On Play: storybook (Assets/Images 1-5 = pages 1-5), then fade, a ~10 s three-shot cinematic (Woodland, Ancient Tree/sanctuary, Broken Portal; skippable), then the follow camera behind the player.
+  - Events A-G are polled from real state: player region by position, fragment tracker, bridge/jump/staff/farm controllers, book-opened flags.
+  - Each event plays once. It waits while any modal panel, challenge, simulation, teleport settle (1.2 s) or Final Portal sequence is active.
+  - Out-of-order progress (Developer Mode) completes stale events silently.
+  - H runs inside the Final Portal sequence.
+  - Input lock uses `CursorManager.SetUIOpen`.
+  - Narrative state is per session; `BeginNewPlaythrough()` is the Main Menu extension point (`playOpeningOnStart`).
+- **Unchanged:** all mechanics, the Ruin01 AND Ruin02 gate, the restoration animation, Magic Tutor and its AI/quota.
+- **Validation:**
+  - Compile clean.
+  - One Play Mode smoke test: storybook Next/Skip, unskipped cinematic, camera hand-back, Event A trigger and dialogue, then objective "Travel to the Skyward Ruins" with controls restored.
+  - Renders of the anchors and UI.
+  - `MagicWorld_Development` SHA1 unchanged.
+- **Not run:** Events B-H in Play Mode, the full playthrough, and 1024x768.
+- **Presentation update (8 Dec 2026):**
+  - Storybook and dialogue now play automatically. Reading time comes from text length: storybook 6–9 s per page, dialogue 4–9 s per passage.
+  - Space skips the current sequence, and a Space press is only counted by one sequence.
+  - All buttons, page/line counters and page titles are removed; only a subtle "Press [Space] to Skip" prompt remains.
+  - The speaker name is golden-brown text with a thin rule; the red plate is removed.
+  - Storybook illustrations are about 88% of screen width. Their edges are feathered into a paper colour sampled from each PNG's border (the originals are untouched).
+  - Cinematic drifts keep moving through each fade, with no stationary holds, and the gameplay camera is live during the final fade-in.
+  - Applied by `StorylineInstaller.ApplyPresentationUpdate()` (one-shot; do not re-run).
+- **Typewriter correction (9 Dec 2026), replacing automatic playback and the sequence skip:**
+  - Storybook narration and all Ancient Tree dialogue, including the ending, use the shared `StoryTypewriter` (`maxVisibleCharacters`, 40 chars/s).
+  - Space reveals the whole passage while it is typing. Once it is fully shown, Space continues to the next passage or illustration.
+  - Nothing advances by itself, and narration or dialogue can never be skipped.
+  - Each Space press is consumed once, so a held key, a repeated press or carry-over into the next sequence cannot advance anything.
+  - Prompts read "Press [Space] to reveal text" while typing and "Press [Space] to continue" when typing is done.
+  - Only the environment cinematic can still be skipped with Space.
+- **Story/UI polish (9 Dec 2026):**
+  - **Event C camera:** now a fixed mid-distance hub view, `CinematicAnchors/C_Ruin1Complete_HubView` (12, 8.5, -36), showing the player, the Skyward shrine and the surroundings. It then turns toward Tidewell as before.
+  - **Ruin II objective:** "Inspect the Magic Book." until `Ruin02SpellbookUI` has been opened (or the staff is already solved), then "Restore the magical staff."
+  - **Interaction prompt:** the shared `Canvas/InteractionHint` moved from y 50 to 110.
+  - **HUD:** fades out while `Canvas/FragmentRewardToast` (the red blocking banner) is visible, via `StoryDirector.hudBlockers`.
+  - **Completion panel:** the footer now adds "An optional challenge remains in Ruin 3.", and the footer box is slightly taller.
+- **Remaining storyline polish (9 Dec 2026):**
+  - **Event F:** a fixed mid-distance hub view, `CinematicAnchors/F_Ruin2Complete_HubView` (-31, 9.5, -10), showing the player and the Tidewell shrine. It replaces the close tilt down at the return stone. It still turns toward the Broken Portal afterwards.
+  - **Event G:** a fixed front view of the portal, `G_FinalPortal_View` (0.2, 6.2, 9). The previous turn-in-place could see the arch edge-on.
+  - **Objectives** are derived from existing flags only, most advanced first:
+    - Ruin I: book opened → `bridge.GuidedLessonCompleted` → `bridge.IsComplete` → crossed (bridge complete and player within 40 m XZ of `jumpStartPoint`, latched) → `jumpGuide.IsCompleted` → `JumpChallengeCompleted` → fragment.
+    - Ruin II: book opened → `staffPractice.GuidedLessonCompleted` → staff complete.
+    - Farm: `harvest.guide.GuidedLessonCompleted` / console used → `simulation.CompletedRows` 1 = "Harvest Row 2", 2 = "Harvest Row 3" → complete.
+  - **Completion panel:** compacted (panel y .16–.84, story vertically centred, footer "Main Adventure Completed").
+    - The Ruin III line is kept as the inactive `EndingPanel/Panel/Ruin3OptionalReminder`. Activate it when Ruin III is playable.
+
+## 48. Approved future visual direction (documentation only, not implemented)
+
+- **Colour progression:**
+  - The Woodland starts slightly desaturated, muted and cool.
+  - After the first fragment, some warmth and colour gradually return.
+  - Full colour and magical atmosphere return after the Final Portal restoration.
+  - Implement this mainly with URP post-processing (Volume profiles/weights driven by `FragmentProgressTracker`) and lightweight lighting adjustments. Do not rebuild the environment.
+- **Ruin III:**
+  - A small open-air magical library in the forest.
+  - Its optional challenge has the player independently write a complete recursive function.
+  - Completing it unlocks the **Blessing of the Ancient Tree**: the existing Ancient Tree's foliage turns from green to gold.
+- **Scheduling:** Ruin III and the visual progression belong to later development phases.
+- **Final playtest fixes (9 Dec 2026):**
+  - **Ruin II feedback:** `Canvas/Ruin02PracticePanel/PracticeFeedback` had TMP rich text disabled, so `<b>Magic Tutor (AI):</b>` showed literally. Rich text is now on. It was the only Canvas TMP with rich text off; feedback content and pipeline are unchanged.
+  - **Ruin II "Magical Farm" label:** it was centred on the `MagicalFarmGatewayStone` root, which is about 1.4 m / 1.5 m off the rock mesh. It now sits over the rock at (1489.98, 4.95, -4.50), with the same 1.26 m top clearance as the Return label.
+  - **Harvest Console:** the hard-coded 3 m range became the serialized `interactionRange`, set to 3.5 m from `FARM_MK_HarvestConsole`.
+  - **Farm return stone:** `FarmReturnPoint.interactionDistance` went from 1.4 to 3.25 m. Its root is 1 m south of the 1.4 m plinth, which is now covered. There is a 3.76 m gap to the console range.
+
+## 49. Checkpoint: storyline, cinematics and interaction polish (9 Dec 2026)
+
+- **Approved by the owner after manual playtesting.** Committed and pushed to `fyp2-claude-development` as "Complete storyline, cinematics and interaction polish". This is the current baseline; the earlier scene-only checkpoint `LocalBackups/Storyline_e197d09/` is superseded.
+- **Contents:**
+  - Sections 47-48: the storyline system in `Assets/Development/Story/` and the opening illustrations in `Assets/Images/1-5.png`.
+  - The `FinalPortalSequence.beforeEnding` hook and the scene wiring in `CozyWoodland_Production.unity`.
+  - The Ruin II feedback rich-text fix, the farm label, and the console and return-stone interaction ranges.
+  - The owner's hub signage adjustments that were in the scene at save time.
+- **Development order from here:**
+  1. **Visual Polish:** the colour progression in section 48, via URP post-processing and lightweight lighting.
+  2. **Ruin III:** the open-air library, the full recursive-function challenge, and the Blessing of the Ancient Tree. Then activate `EndingPanel/Panel/Ruin3OptionalReminder`.
+  3. **Audio Design.**
+  4. **Menu Systems:** the Main Menu calls `StoryDirector.BeginNewPlaythrough()` and sets `playOpeningOnStart` accordingly.
+  5. **Release preparation:** player build and resolution tests.
+- **Not started.** Wait for the owner before beginning the next phase.
