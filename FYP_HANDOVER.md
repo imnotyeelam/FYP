@@ -2154,3 +2154,49 @@ V2 was committed as `7d7fa2b`. V1 presets and V2 ambience are unchanged. Everyth
   - All teleports (hub↔Ruin I/II, chamber↔farm, return stones), including cinematic/teleport story gating.
   - Farm row and complete sparkles vs. the console camera.
   - Bloom comfort at 1024x768/widescreen; a standalone build.
+
+## 53. Ruin III Phase A: environment, "The Guardian's Trial" (9 Dec 2026), awaiting owner approval (uncommitted)
+
+V3 was committed as `1c4c887`. The layout blockout `E:\FYP_Environment\Blender\Ruin03_Layout_A.blend` was approved, and its preview is in `LocalBackups/Ruin3Previews/Ruin3_LayoutA_TopView.png`. **Environment only:** there is no gameplay, teleport, interaction, simulation, story, reward or audio. Existing regions and main-story mechanics are unchanged.
+
+- **Pipeline** (same as Ruin I/II):
+  - Blender source of record: `E:\FYP_Environment\Blender\Ruin03_Production.blend`. It is derived from the Ruin II file, keeps the shared `R1_Asset_Library` and has the Ruin II content removed; `Ruin02_Production.blend` itself is unchanged.
+  - Scripts: `E:\FYP_Environment\Scripts\ruin03_build.py` and `ruin03_export_unity.py`.
+  - Unity data: `Assets/Development/EnvironmentV2/Production/Region_Ruin03/{Models,Prefabs,Data}`.
+  - Editor builder: `Region_Ruin03/Editor/Ruin03RegionBuilder.cs`. `BuildAssets()` imports the models; `Build()` creates or refills `Region_Ruin03` at **(0, 0, -1500)** and saves the scene. It refuses to run in Play Mode or on a dirty scene.
+- **Contents:**
+  - 469 placements. 333 reuse hub, farm, Ruin I and Ruin II prefabs.
+  - 32 new modules, about 12.9k triangles, with **no new materials** (every material remapped by name to the hub `M_CW_*` set):
+    - six bookshelves (Tall/Mid/Low × A/B, with procedural book rows and some half-empty or lying stacks);
+    - lectern, open books (red/blue/gold), reading bench, Spell Console placeholder, crystal plinth, numerals 1–5, platform rings/spokes;
+    - ground, plaza, path;
+    - four tree material variants.
+- **Layout** (region-local):
+  - Arrival plaza (0, −17), facing north. Entrance arch at z −13 (pillars + lintel, vines, lanterns), then the flagstone path.
+  - **Magic Book** lectern (−3.6, −10.2), turned toward the arriving player. **Spell Console** placeholder (0, −3.6); the player stands at (0, −5.3).
+  - Two-step ritual platform, centre (0, 4), radius 7 / 5.6, with an amber rune ring, inner ring and spokes.
+  - **Five crystals:** one consistent design. Each is a dormant grey crystal (`M_CW_Stone_Light` on `KIT_Crystal_Floating`) on a numbered hex plinth (amber engraved numerals facing the console), at radius 7.6, 150°→30°. For a future gameplay swap they are named `R3_Crystal_1..5`, `R3_CrystalPlinth_1..5` and `R3_Numeral_1..5`. The awakened state can use `M_CW_Crystal_Amber`/`M_CW_Magic_Amber`.
+  - **Library:** a semicircular back ring at radius 15 (walls of varied height, ruined ends, bookshelves inside, slim columns, vines, fallen drums) with three arches at 45/90/135°. East and west reading wings with shelves, benches and books. Benches facing the platform.
+  - **Return Stone** placeholder (6.5, −15.5): a teleport plinth with a violet monolith, 6.7 m from the arrival point.
+  - Dense woodland: 179 trees in four rings outside the walkable ellipse, plus bushes, ferns, boulders, and inside grass, flowers, moss and glow mushrooms.
+- **Collision:**
+  - Static MeshColliders on the ground and both platform tiers.
+  - 88 box colliders on walls, pillars, columns, shelves, lectern, console, benches, plinths, lanterns, monolith and boulders, plus the low Return Stone plinth as a walkable step.
+  - 56-box Ignore-Raycast boundary on the walkable ellipse (centre (0, 1), 18.5 × 21 m).
+  - Floating decor has no colliders.
+- **Ambience:**
+  - `Ambient_V2`: `AmbientMotionGroup` drives 15 floating books and shards (Batching Static cleared on those only).
+  - Two `AmbientMagicParticles` mote fields (ritual platform, entrance) linked to the V1 atmosphere.
+  - The five crystals are deliberately static, reserved for gameplay.
+- **Markers** (`Markers_GameplayMigration`): `R3_MK_PlayerArrival`, `R3_MK_MagicBook`, `R3_MK_SpellConsole`, `R3_MK_ConsoleStand`, `R3_MK_PlatformCentre`, `R3_MK_Crystal_1..5`, `R3_MK_ReturnStone`, `R3_MK_SimulationCamera` (0, 5.2, −10.5).
+- **Validation:**
+  - Compile clean. 0 missing prefabs, 0 unmapped materials.
+  - Arrival, console stand, book stand, platform and Return Stone: ground found and no capsule obstruction.
+  - Arrival→console and arrival→Return Stone sphere sweeps are clear.
+  - From the simulation camera marker (FOV 55), all five crystals are in frame at 16:9 (x 0.31–0.69) and 4:3 (x 0.24–0.76), with no collider occlusion.
+  - Interaction spacing: book–console 7.5 m, book–return 11.4 m, console–return 13.6 m.
+  - Preview: `LocalBackups/Ruin3Previews/Ruin3_PlayerEye_Arrival.png` (Edit Mode, so the neutral atmosphere is shown).
+- **Not done yet:**
+  - Hub ↔ Ruin III teleport and Return Stone wiring.
+  - Magic Book and console interactions, simulation and crystal states, camera, story, reward.
+  - A manual walk-through, which has not been run in Play Mode.
