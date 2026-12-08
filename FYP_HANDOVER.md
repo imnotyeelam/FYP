@@ -2052,3 +2052,42 @@ Checkpoint (the only one): `LocalBackups/Storyline_e197d09/CozyWoodland_Producti
   4. **Menu Systems:** the Main Menu calls `StoryDirector.BeginNewPlaythrough()` and sets `playOpeningOnStart` accordingly.
   5. **Release preparation:** player build and resolution tests.
 - **Not started.** Wait for the owner before beginning the next phase.
+
+## 50. Visual Polish V1: dynamic world atmosphere (9 Dec 2026), awaiting owner visual approval (uncommitted)
+
+- **Existing setup:**
+  - `CWP_Production/Lighting/CWP_PostProcess_Volume`: global, priority 0, profile `CWP_Production_Volume.asset` (Neutral tonemapping, Color Adjustments exposure +0.05 / contrast 10 / saturation +4, Bloom 0.3, Vignette 0.14).
+  - Main Camera has post-processing on. `PC_RPAsset` is HDR with LDR grading.
+  - That profile is **unchanged** and is the "Magic Restored" baseline.
+- **Added:**
+  - `CWP_Production/Lighting/CWP_WorldMagic_Atmosphere_Volume`: global Volume, priority 10, with a dedicated profile `Settings/CWP_WorldMagic_Atmosphere.asset`. It overrides only Color Adjustments saturation and post exposure, and White Balance temperature. Its saved values are neutral (= the baseline).
+  - `EnvironmentV2/Production/Runtime/WorldMagicVisualController.cs` on that Volume (`[ExecuteAlways]`, presentation only).
+- **States** (Inspector `Look` values; 4 s smoothstep transition, `transitionSeconds`):
+
+| State | Trigger | Saturation | Exposure | Temperature |
+|---|---|---|---|---|
+| Dormant | 0/2 | -35 | -0.30 | -15 |
+| Returning Magic | 1/2 | -20 | -0.15 | -5 |
+| Almost Restored | 2/2 | -8 | -0.05 | 0 |
+| Magic Restored | restoration started, or `IsMainStoryCompleted` | baseline | baseline | baseline +4 (`restoredWarmth`) |
+
+- **How states are driven:**
+  - Read from `FragmentProgressTracker` (Ruin01/Ruin02 only) and `PortalRestorationController.HasStartedRestoration`. Colour returns during the restoration sequence, before the ending dialogue.
+  - On Start it snaps to the current progression. A scene reload or new playthrough starts Dormant, and Developer Mode grants transition smoothly.
+  - It is one global Volume, so the look is consistent through teleports and story cinematics.
+- **Play Mode safety:** Play Mode uses `Volume.profile`, a runtime copy, so neither asset is modified at runtime.
+- **Not affected:** UI (all Screen Space Overlay canvases), mechanics, story and AI. The Ancient Tree is untouched.
+- **Editor preview:**
+  - Right-click the controller → `Preview/Dormant | Returning Magic | Almost Restored | Magic Restored | Clear`, or call `PreviewState(0..3 / -1)`.
+  - In Edit Mode it writes only the dedicated asset in memory; Clear restores neutral. It never touches progression.
+- **Review image:** `LocalBackups/VisualPolishPreviews/atmosphere_states.png`, all four states from `CWP_Ref_Cam_04_Sanctuary_Approach`.
+- **Validation:**
+  - Compile clean.
+  - Play Mode logic check: start = Dormant (-35 / -0.30). Collecting Ruin01 eases to Returning Magic (-20 / -0.15 / -5). Ruin02 gives Almost Restored. Story completion gives Restored (4 / 0.05 / +4).
+  - Assets were unchanged after Play Mode.
+  - Unity's player loop was throttled while the editor was unfocused, so the transition was stepped manually rather than timed in real time.
+- **Remaining manual tests:**
+  - Real-time feel of the 4 s transitions on fragment collection and portal restoration.
+  - Readability in Dormant: paths, Magic Books, teleport stones and labels, bridge/jump/staff/farm highlights, fragment gold/blue.
+  - Ruin I, Ruin II and farm interiors (the same global grade applies everywhere).
+  - 1024x768 and widescreen; a standalone build.
