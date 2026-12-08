@@ -96,10 +96,35 @@ namespace Fyp.Development.EnvironmentV2.Production
             orientationSet = true;
         }
 
+        // Scripted sequences (Magic Leap simulation) lock the view: same follow and collision, no manual rotation.
+        bool viewLocked;
+        float lockedYawBefore, lockedPitchBefore, lockedDistanceBefore;
+        public bool ViewLocked => viewLocked;
+
+        /// <summary>Locks yaw/pitch (and distance when z &gt; 0) and ignores mouse input until UnlockView. x = yaw, y = pitch, z = distance.</summary>
+        public void LockView(Vector3 yawPitchDistance)
+        {
+            if (!viewLocked) { lockedYawBefore = yaw; lockedPitchBefore = pitch; lockedDistanceBefore = distance; }
+            viewLocked = true;
+            if (yawPitchDistance.z > 0f) distance = yawPitchDistance.z;
+            SetOrientation(yawPitchDistance.x, yawPitchDistance.y);
+            SnapToTarget();
+        }
+
+        /// <summary>Restores the orientation and distance saved by LockView and re-enables mouse control.</summary>
+        public void UnlockView()
+        {
+            if (!viewLocked) return;
+            viewLocked = false;
+            distance = lockedDistanceBefore;
+            SetOrientation(lockedYawBefore, lockedPitchBefore);
+            snapPending = true;
+        }
+
         void LateUpdate()
         {
             if (target == null) return;
-            if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
+            if (!viewLocked && Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
             {
                 Vector2 delta = Mouse.current.delta.ReadValue();
                 yaw += delta.x * sensitivity;

@@ -145,7 +145,7 @@ namespace Fyp.Development.Recursion
                 {
                     // Show the local input hint at once, but still route through the AI pipeline;
                     // the local hint remains the fallback if the backend is unavailable or unusable.
-                    message=syntaxHint;pendingFallback=syntaxHint;LastFeedbackSource=Ruin02FeedbackSource.LocalFallback;
+                    message=ChallengeAIFeedback.LocalLabel+syntaxHint;pendingFallback=syntaxHint;LastFeedbackSource=Ruin02FeedbackSource.LocalFallback;
                     if(feedbackClient!=null && feedbackClient.enabled && feedbackClient.Available)
                     {
                         LastFeedbackSource=Ruin02FeedbackSource.Pending;
@@ -154,10 +154,10 @@ namespace Fyp.Development.Recursion
                 }
                 else if(feedbackClient!=null && feedbackClient.enabled && feedbackClient.Available)
                 {
-                    message="Generating hint...";LastFeedbackSource=Ruin02FeedbackSource.Pending;
+                    message=ChallengeAIFeedback.TutorThinking;LastFeedbackSource=Ruin02FeedbackSource.Pending;
                     feedbackRoutine=StartCoroutine(RequestFeedback(q,answer,count,feedbackVersion));
                 }
-                else {message=pendingFallback;LastFeedbackSource=Ruin02FeedbackSource.LocalFallback;}
+                else {message=ChallengeAIFeedback.LocalLabel+pendingFallback;LastFeedbackSource=Ruin02FeedbackSource.LocalFallback;}
             }
             else if(result.Status==Ruin02AnswerStatus.Correct)
             {
@@ -187,7 +187,7 @@ namespace Fyp.Development.Recursion
             feedbackVersion++;
             if(feedbackRoutine!=null){StopCoroutine(feedbackRoutine);feedbackRoutine=null;}
             if(LastFeedbackSource==Ruin02FeedbackSource.Pending)
-            {message=pendingFallback??"Review the highlighted statement and the top stack frame.";
+            {message=ChallengeAIFeedback.LocalLabel+(pendingFallback??"Review the highlighted statement and the top stack frame.");
                 LastFeedbackSource=Ruin02FeedbackSource.LocalFallback;}
         }
 
@@ -198,7 +198,7 @@ namespace Fyp.Development.Recursion
             string aiKey=q.Id+"|"+System.Text.RegularExpressions.Regex.Replace(answer??"",@"\s+","").ToLowerInvariant();
             if(aiKey==lastAiKey && lastAiText!=null)
             {
-                feedbackRoutine=null;message=lastAiText;LastFeedbackSource=Ruin02FeedbackSource.LiveAI;
+                feedbackRoutine=null;message=ChallengeAIFeedback.TutorLabel+lastAiText;LastFeedbackSource=Ruin02FeedbackSource.LiveAI;
                 panel.Present();yield break;
             }
             var request=new Ruin02FeedbackRequest {
@@ -230,7 +230,7 @@ namespace Fyp.Development.Recursion
                         System.Text.RegularExpressions.RegexOptions.IgnoreCase))usable=false;
             }
             if(usable){lastAiKey=aiKey;lastAiText=response.Text;}
-            message=usable?response.Text:pendingFallback;
+            message=usable?ChallengeAIFeedback.TutorLabel+response.Text:ChallengeAIFeedback.LocalLabel+pendingFallback;
             LastFeedbackSource=usable?Ruin02FeedbackSource.LiveAI:
                 response.Source==Ruin02FeedbackSource.LiveAI?Ruin02FeedbackSource.LocalFallback:response.Source;
             panel.Present();

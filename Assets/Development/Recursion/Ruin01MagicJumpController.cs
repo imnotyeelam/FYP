@@ -30,7 +30,7 @@ namespace Fyp.Development.Recursion
         public Button castButton;
         public Button closeButton;
         public TMP_Text statusText;
-        [Tooltip("Established AI feedback pipeline after a failed attempt (local text is the offline fallback).")]
+        [Tooltip("Kept for compatibility. Every jump outcome is deterministic, so feedback is local and no AI request is made.")]
         public ChallengeAIFeedback aiFeedback;
         [Min(.2f)] public float secondsPerLeap = .8f;
         [Min(1f)] public float interactionDistance = 3f;
@@ -38,6 +38,57 @@ namespace Fyp.Development.Recursion
         [Min(0f)] public float failureFeedbackSeconds = .85f;
         [Min(.1f)] public float platformPauseSeconds = .9f;
         [Min(0f)] public float animationBlendSeconds = .06f;
+
+        [Header("Execution route extensions")]
+        [Tooltip("Verified far-side landing for the sixth leap (overshoot). Without it the sixth leap is prevented.")]
+        public Transform overshootLanding;
+        [Min(0f)] public float overshootArcHeight = 2.6f;
+        [Tooltip("Golden rune circle at the exact (fifth) landing; turns green on a successful landing.")]
+        public Renderer destinationCircle;
+        public Color circleIdleColor = new Color(1f, .78f, .25f), circleSuccessColor = new Color(.35f, .95f, .45f);
+        [Min(0f)] public float circleEmission = 2.2f;
+        [Tooltip("Height of the vertical rune beacon shown above the circle while a spell executes (0 = none).")]
+        [Min(0f)] public float beaconHeight = 24f;
+        [Tooltip("Retired fixed pose (kept for compatibility); the simulation now uses the locked follow camera.")]
+        public Transform simulationCameraPose;
+        [Tooltip("Locked follow-camera pitch during the simulation (low enough to see the destinations ahead).")]
+        [Range(0f, 45f)] public float followPitch = 15f;
+        [Tooltip("Follow distance during the simulation; 0 keeps the normal gameplay distance.")]
+        [Min(0f)] public float followDistance = 0f;
+        [Min(.05f)] public float callPauseSeconds = .45f;
+        [Min(.05f)] public float baseCasePauseSeconds = .8f;
+        [Min(.5f)] public float resultHoldSeconds = 2.4f;
+
+        [Header("Falling (incomplete sequence above the canyon)")]
+        public AnimationClip fallingClip;
+        [Min(.2f)] public float fallSeconds = 1.4f;
+        [Min(1f)] public float fallDistance = 12f;
+        [Tooltip("Fade-out (while still falling) and fade-in duration of the n = 1..4 recovery.")]
+        [Min(.05f)] public float recoveryFadeSeconds = .35f;
+        Image fadeImage;
+
+        [Header("Structured panel (optional; legacy single status text when unset)")]
+        public TMP_Text codeText;
+        public TMP_Text stateText, stepsText, stackHeading;
+        public Image[] stackRows;
+        public TMP_Text[] stackLabels;
+        public Image feedbackFill, feedbackIcon;
+        public Sprite iconInfo, iconCorrect, iconIncorrect;
+
+        public const int MaxN = 6;
+        readonly System.Collections.Generic.List<int> frames = new System.Collections.Generic.List<int>();
+        JumpPhase phase;
+        int activeLine = -1;
+        Vector3 cameraPosBefore;
+        Quaternion cameraRotBefore;
+        bool cameraMoved;
+        MaterialPropertyBlock circleBlock;
+        LineRenderer beacon;
+        Material beaconMaterial;
+        static readonly int FallingState = Animator.StringToHash("Base Layer.Falling Idle");
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), ColorId = Shader.PropertyToID("_Color"), EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        public bool DestinationReached => completed;
+        public int StackDepth => frames.Count;
 
         bool open, playing, completed, developerPrerequisitesUnlocked;
         bool movementBefore, cameraBefore, controllerBefore, cursorBefore, allowBefore, rootMotionBefore;
@@ -97,6 +148,7 @@ namespace Fyp.Development.Recursion
             }
             panel.SetActive(false);
             HideAllPlatforms();
+            SetCircle(false);
             animator.applyRootMotion = false;
             castButton.onClick.AddListener(Submit);
             closeButton.onClick.AddListener(Close);
@@ -142,7 +194,9 @@ namespace Fyp.Development.Recursion
             input.gameObject.SetActive(true);
             castButton.gameObject.SetActive(true);
             input.text = "";
-            SetStatus("Enter n (1–6). magicJump(n) calls itself until n=0, then makes one leap per returning call.");
+            phase = JumpPhase.Ready; activeLine = -1; frames.Clear();
+            SetStatus("Land exactly inside the golden rune circle. magicJump(n) calls itself until n == 0, then each returning frame makes one leap. " +
+                "Enter a starting value for n (0 to " + MaxN + ") and press Cast Spell.", FeedbackKind.Info);
             input.Select();
             input.ActivateInputField();
         }
@@ -158,16 +212,18 @@ namespace Fyp.Development.Recursion
         public void Submit()
         {
             if (!open || playing) return;
-            if (!int.TryParse(input.text, out int n) || n < 1 || n > 6)
+            string raw = input.text == null ? "" : input.text.Trim();
+            // Deterministic local validation (no AI request): only whole numbers 0..6 are executed, so the recursion
+            // depth and the movement stay bounded and every outcome lands on a verified safe point.
+            if (!int.TryParse(raw, out int n) || n < 0 || n > MaxN)
             {
-                const string rangeHint = "Enter one whole number from 1 to 6.";
-                SetStatus(rangeHint);
-                // A non-empty rejected entry (e.g. 0, 7 or "magicJump(5)") is a learning moment; blank stays local.
-                if (aiFeedback != null && !string.IsNullOrWhiteSpace(input.text))
-                    aiFeedback.Request(JumpContext(input.text.Trim(), int.TryParse(input.text, out int bad) ?
-                            "out-of-range n (" + bad + "); valid entries are 1 to 6" : "not a whole number",
-                            "Entry check", "no attempt started"),
-                        rangeHint, (text, live) => { if (open && !playing) SetStatus(text); });
+                phase = JumpPhase.Ready; activeLine = -1;
+                SetStatus(string.IsNullOrEmpty(raw)
+                    ? "Type a starting value for n, then press Cast Spell."
+                    : int.TryParse(raw, out int bad)
+                        ? "magicJump(" + bad + ") is not supported here. To keep the spell safe, choose a whole number from 0 to " + MaxN + "."
+                        : "\"" + raw + "\" is not a whole number. Enter only the starting value of n (0 to " + MaxN + ").",
+                    FeedbackKind.Incorrect);
                 return;
             }
             requested = n;
@@ -175,15 +231,18 @@ namespace Fyp.Development.Recursion
             performed = 0;
             currentN = n;
             attempts++;
+            frames.Clear();
             playing = true;
+            phase = JumpPhase.Call;
             rootMotionBefore = animator.applyRootMotion;
             animator.applyRootMotion = false;
             HideAllPlatforms();
             input.gameObject.SetActive(false);
             castButton.gameObject.SetActive(false);
+            closeButton.interactable = false;
             if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(false);
             else { CursorManager.allowCursorLock = true; Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
-            cameraFollow.enabled = cameraBefore;
+            EnterSimulationCamera();
             characterController.enabled = false;
             ClearJumpTrail();
             player.position = jumpStartPoint.position;
@@ -195,96 +254,256 @@ namespace Fyp.Development.Recursion
 
         IEnumerator RunAttempt()
         {
+            SetStatus("Casting magicJump(" + requested + ")...", FeedbackKind.Info);
             yield return MagicJump(requested);
             HideAllPlatforms();
-            RestoreLocomotionAnimation();
-            if (requested == 5 && performed == 5)
+            if (jumpTrail != null) jumpTrail.emitting = false;
+            phase = JumpPhase.Result; activeLine = -1;
+            if (requested == destinations.Length && performed == destinations.Length)
             {
-                PlaceSafely(destinations[4], false);
+                // Exact destination: the only result that completes the challenge.
+                RestoreLocomotionAnimation();
+                PlaceSafely(destinations[destinations.Length - 1], false);
+                SetCircle(true);
                 completed = true;
-                SetStatus("Jump challenge complete; safe landing reached.");
+                SetStatus("Exact landing! magicJump(" + requested + ") made " + performed + " leaps and stopped inside the golden circle. " +
+                    "Every frame returned, so the call stack is empty. The challenge is complete.", FeedbackKind.Correct);
+                yield return new WaitForSeconds(resultHoldSeconds);
                 playing = false;
                 playback = null;
+                closeButton.interactable = true;
+                ExitSimulationCamera(true);
                 Close();
                 LandedSuccessfully?.Invoke();
                 yield break;
             }
-            SetStatus(requested < destinations.Length
-                ? "Not quite there! Your magic stopped before reaching the destination. Try a different n."
-                : "Too much magic! The spell would carry you beyond the safe route. Try a different n.");
-            yield return new WaitForSeconds(failureFeedbackSeconds);
+            string result;
+            if (requested == 0)
+            {
+                result = "magicJump(0) reached the base case immediately: n == 0 returns before any call or leap, so you did not move. " +
+                    "Try a larger starting value of n.";
+                SetStatus(result, FeedbackKind.Incorrect);
+                yield return new WaitForSeconds(resultHoldSeconds * .6f);
+            }
+            else if (performed < destinations.Length)
+            {
+                // Incomplete sequence above the canyon: show the whole result (fall) before the safe reset.
+                result = "Not far enough. magicJump(" + requested + ") made only " + performed + (performed == 1 ? " leap" : " leaps") +
+                    " - one per returning frame - and the stack emptied above the canyon. You have not reached the golden circle. " +
+                    "Try a different starting value of n.";
+                SetStatus(result, FeedbackKind.Incorrect);
+                yield return FallAndRecover();   // keeps falling, fades out, resets at the start while black, fades in
+            }
+            else
+            {
+                // Overshoot: the canyon was crossed safely, but the exact target was passed.
+                RestoreLocomotionAnimation();
+                result = "Well done! You crossed the canyon with " + performed + " jumps, but you went beyond the intended destination. " +
+                    "Try adjusting the initial value of n to reach the exact target.";
+                SetStatus(result, FeedbackKind.Hint);
+                yield return new WaitForSeconds(resultHoldSeconds);
+            }
             ClearJumpTrail();
-            PlaceSafely(jumpStartPoint, true);
+            PlaceSafely(jumpStartPoint, false);
             FinishAttemptAnimation();
-            cameraFollow.enabled = false;
+            ExitSimulationCamera(false);
             if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
             else { CursorManager.allowCursorLock = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             input.gameObject.SetActive(true);
             castButton.gameObject.SetActive(true);
+            closeButton.interactable = true;
+            input.text = "";
             playing = false;
             playback = null;
-            string localHint = requested < destinations.Length
-                ? "Not quite there! Your magic stopped before reaching the destination. Try a different n."
-                : "Too much magic! The spell would carry you beyond the safe route. Try a different n.";
-            SetStatus(localHint);
-            if (aiFeedback != null)
-                aiFeedback.Request(JumpContext(requested.ToString(),
-                        requested < destinations.Length ? "fell short (too few leaps)" : "overshot (too many leaps)",
-                        // On an overshoot the route caps the leaps at the platform count, so the performed count
-                        // would reveal the answer: report only what the player chose.
-                        "Attempt result", $"n = {requested}, recursive calls = {calls}"),
-                    localHint, (text, live) => { if (open && !playing) SetStatus(text); });
+            phase = JumpPhase.Ready;
+            SetStatus(result + "\nYou are back at the start - enter a new n.", requested == 0 || performed < destinations.Length ? FeedbackKind.Incorrect : FeedbackKind.Hint);
             input.Select();
             input.ActivateInputField();
         }
 
-        // AI context only: never includes the destination count or the required n (kept as protectedAnswer for leak filtering).
-        ChallengeFeedbackRequest JumpContext(string answer, string errorType, string phase, string parameters) =>
-            new ChallengeFeedbackRequest {
-                challengeId = "Ruin01Jump", ruinId = "Ruin01", playerAnswer = answer, errorType = errorType, phase = phase,
-                question = "Choose the starting n so magicJump(n) makes exactly enough leaps to reach the far side.",
-                parameters = parameters, currentStep = attempts,
-                callStack = phase == "Attempt result" ? $"descended magicJump({requested}) to magicJump(0), then the returning calls made leaps " +
-                    (requested < destinations.Length ? "and the magic stopped short" : "until the spell carried past the safe route") + "; stack now empty" : "(empty)",
-                protectedAnswer = destinations != null ? destinations.Length.ToString() : null };
-
-        // Each invocation adds one stack frame. The n=0 frame does not move the player.
+        // The real recursion: each invocation pushes one frame; n = 0 is the base case (no leap); each returning
+        // frame performs exactly one leap. Leaps 1-5 follow the route; leap 6 lands on the verified far-side point.
         IEnumerator MagicJump(int n)
         {
+            frames.Add(n);
             currentN = n;
             if (n == 0)
             {
-                SetStatus("magicJump(0): base case. Return through the call stack.");
-                yield return new WaitForSeconds(.3f);
+                phase = JumpPhase.Base; activeLine = 1;
+                SetStatus("magicJump(0): n == 0 is true - base case. Return at once without leaping; the waiting frames now resume.", FeedbackKind.Info);
+                yield return new WaitForSeconds(baseCasePauseSeconds);
+                frames.RemoveAt(frames.Count - 1);
                 yield break;
             }
             calls++;
-            SetStatus("magicJump(" + n + "): call magicJump(" + (n - 1) + "). Calls: " + calls + ".");
-            yield return new WaitForSeconds(.18f);
+            phase = JumpPhase.Call; activeLine = 2;
+            SetStatus("magicJump(" + n + "): n is not 0, so call magicJump(" + (n - 1) + "). This frame waits on the stack - no leap yet.", FeedbackKind.Info);
+            yield return new WaitForSeconds(callPauseSeconds);
             yield return MagicJump(n - 1);
             currentN = n;
-            if (performed >= destinations.Length)
+            phase = JumpPhase.Return; activeLine = 3;
+            int index = performed;
+            bool overshoot = index >= destinations.Length;
+            if (overshoot && (overshootLanding == null || index > destinations.Length))
             {
-                SetStatus("The spell reached the end of the safe route. Extra movement was prevented.");
+                // Defensive cap: never move past the last verified point.
+                SetStatus("The spell reached the end of the verified route. Extra movement was prevented.", FeedbackKind.Hint);
                 yield return new WaitForSeconds(.55f);
+                frames.RemoveAt(frames.Count - 1);
                 yield break;
             }
-            int index = performed;
             var from = index == 0 ? jumpStartPoint.position : destinations[index - 1].position;
-            var to = destinations[index].position;
-            SetStatus("Returning from magicJump(" + n + "): completing the next leap.");
+            var to = overshoot ? overshootLanding.position : destinations[index].position;
+            SetStatus("Back in magicJump(" + n + "): its call returned, so perform leap " + (index + 1) + ".", FeedbackKind.Info);
             PlayRunningJumpAnimation();
             BeginJumpTrail();
-            yield return Travel(from, to, secondsPerLeap);
+            yield return Travel(from, to, secondsPerLeap, overshoot ? overshootArcHeight : leapArcHeight);
             if (jumpTrail != null) jumpTrail.emitting = false;
             RestoreLocomotionAnimation();
             performed++;
             HideAllPlatforms();
-            magicTriggers[index].RevealAtFeet(player.position);
-            SetStatus(performed + " leaps completed. Standing on a temporary Magic Platform.");
+            if (!overshoot) magicTriggers[index].RevealAtFeet(player.position);
+            frames.RemoveAt(frames.Count - 1);
+            SetStatus("magicJump(" + n + ") finished leap " + performed + " and returned" +
+                (frames.Count > 0 ? " to magicJump(" + frames[frames.Count - 1] + ")." : ". The stack is empty."), FeedbackKind.Info);
             yield return new WaitForSeconds(platformPauseSeconds);
-            magicTriggers[index].Hide();
+            // The last platform of a short sequence stays until the fall begins.
+            if (!overshoot && !(frames.Count == 0 && performed < destinations.Length)) magicTriggers[index].Hide();
         }
+
+        // n = 1..4: continuous accelerating fall (never paused mid-air) with the locked follow camera still tracking.
+        // The fade-out starts while falling; at the recovery threshold the player is reset to the start behind the
+        // black screen, idle animation restored, then the view fades back in. The character controller stays disabled
+        // throughout, so CwpFallRecovery (which skips a disabled controller) cannot interfere.
+        IEnumerator FallAndRecover()
+        {
+            HideAllPlatforms();
+            PlayFallingAnimation();
+            float gravity = 2f * fallDistance / Mathf.Max(.1f, fallSeconds * fallSeconds);
+            float speed = 0f, elapsed = 0f, fadeStart = Mathf.Max(0f, fallSeconds - recoveryFadeSeconds);
+            while (elapsed < fallSeconds || FadeAlpha < 1f)
+            {
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                speed += gravity * dt;
+                player.position += Vector3.down * (speed * dt);
+                if (elapsed >= fadeStart) SetFade(Mathf.Clamp01((elapsed - fadeStart) / Mathf.Max(.01f, recoveryFadeSeconds)));
+                yield return null;
+            }
+            ClearJumpTrail();
+            PlaceSafely(jumpStartPoint, false);
+            FinishAttemptAnimation();
+            ExitSimulationCamera(false);
+            yield return new WaitForSeconds(.15f);
+            for (float t = 0f; t < recoveryFadeSeconds; t += Time.deltaTime) { SetFade(1f - t / recoveryFadeSeconds); yield return null; }
+            SetFade(0f);
+        }
+
+        // Full-screen fade drawn just beneath the challenge canvas, so the feedback panel stays readable.
+        float FadeAlpha => fadeImage != null ? fadeImage.color.a : 0f;
+        void SetFade(float alpha)
+        {
+            if (fadeImage == null)
+            {
+                if (alpha <= 0f) return;
+                var root = panel != null ? panel.GetComponentInParent<Canvas>() : null;
+                var go = new GameObject("Ruin01JumpFade", typeof(Canvas), typeof(Image));
+                var c = go.GetComponent<Canvas>();
+                c.renderMode = RenderMode.ScreenSpaceOverlay;
+                c.sortingOrder = root != null ? root.rootCanvas.sortingOrder - 1 : -1;
+                fadeImage = go.GetComponent<Image>();
+                fadeImage.raycastTarget = false;
+            }
+            fadeImage.color = new Color(0f, 0f, 0f, Mathf.Clamp01(alpha));
+            fadeImage.enabled = alpha > 0f;
+        }
+
+        void PlayFallingAnimation()
+        {
+            if (fallingClip == null || animator == null || !animator.HasState(0, FallingState)) return;
+            animator.CrossFadeInFixedTime(FallingState, .12f, 0, 0f);
+        }
+
+        // Locked third-person follow: the shared follow camera (with its collision protection) tracks the player along
+        // the route, looking down the canyon so upcoming destinations and the rune circle stay ahead; no manual rotation.
+        void EnterSimulationCamera()
+        {
+            var camT = cameraFollow.transform;
+            cameraPosBefore = camT.position; cameraRotBefore = camT.rotation;
+            SetBeacon(true);
+            Vector3 ahead = (destinations != null && destinations.Length > 0 && destinations[destinations.Length - 1] != null
+                ? destinations[destinations.Length - 1].position : player.position + player.forward) - jumpStartPoint.position;
+            ahead.y = 0f;
+            float yaw = ahead.sqrMagnitude > .01f ? Quaternion.LookRotation(ahead).eulerAngles.y : player.eulerAngles.y;
+            cameraFollow.enabled = true;
+            cameraFollow.SendMessage("LockView", new Vector3(yaw, followPitch, followDistance), SendMessageOptions.DontRequireReceiver);
+            cameraMoved = true;
+        }
+
+        // Retry: back to the view the player had at the start. Success: the follow camera re-frames the landing.
+        void ExitSimulationCamera(bool snapBehindPlayer)
+        {
+            var camT = cameraFollow.transform;
+            if (cameraMoved) cameraFollow.SendMessage("UnlockView", SendMessageOptions.DontRequireReceiver);
+            cameraFollow.enabled = false;   // the panel keeps the camera paused; Close() restores it
+            if (cameraMoved && !snapBehindPlayer) camT.SetPositionAndRotation(cameraPosBefore, cameraRotBefore);
+            cameraMoved = false;
+            SetBeacon(false);
+            if (snapBehindPlayer)
+            {
+                cameraFollow.SendMessage("ResetBehindTarget", SendMessageOptions.DontRequireReceiver);
+                cameraFollow.SendMessage("SnapToTarget", SendMessageOptions.DontRequireReceiver);
+            }
+        }
+
+        void SetCircle(bool reached)
+        {
+            if (destinationCircle == null) return;
+            var c = reached ? circleSuccessColor : circleIdleColor;
+            circleBlock ??= new MaterialPropertyBlock();
+            destinationCircle.GetPropertyBlock(circleBlock);
+            circleBlock.SetColor(BaseColorId, c);
+            circleBlock.SetColor(ColorId, c);
+            circleBlock.SetColor(EmissionColorId, c * circleEmission);
+            destinationCircle.SetPropertyBlock(circleBlock);
+            var glow = destinationCircle.GetComponentInChildren<Light>(true);
+            if (glow != null) glow.color = c;
+            if (beacon != null) ColorBeacon(c);
+        }
+
+        // Vertical rune beacon over the destination circle (simulation view only), using the jump trail's glow shader.
+        void SetBeacon(bool visible)
+        {
+            if (destinationCircle == null || beaconHeight <= 0f) return;
+            if (beacon == null)
+            {
+                if (!visible) return;
+                var shader = Resources.Load<Shader>("Ruin01JumpTrail");
+                if (shader == null || !shader.isSupported) return;
+                beaconMaterial = new Material(shader) { name = "Ruin 1 Destination Beacon" };
+                beacon = new GameObject("DestinationBeacon").AddComponent<LineRenderer>();
+                beacon.transform.SetParent(destinationCircle.transform, true);
+                beacon.useWorldSpace = true; beacon.positionCount = 2; beacon.sharedMaterial = beaconMaterial;
+                beacon.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; beacon.receiveShadows = false;
+                beacon.widthCurve = new AnimationCurve(new Keyframe(0f, 1.6f), new Keyframe(1f, .2f));
+                var b = destinationCircle.bounds.center;
+                beacon.SetPosition(0, new Vector3(b.x, destinationCircle.bounds.min.y, b.z));
+                beacon.SetPosition(1, new Vector3(b.x, destinationCircle.bounds.min.y + beaconHeight, b.z));
+                ColorBeacon(completed ? circleSuccessColor : circleIdleColor);
+            }
+            beacon.enabled = visible;
+        }
+
+        void ColorBeacon(Color c)
+        {
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(c, 0f), new GradientColorKey(c, 1f) },
+                      new[] { new GradientAlphaKey(.85f, 0f), new GradientAlphaKey(0f, 1f) });
+            beacon.colorGradient = g;
+        }
+
+        enum JumpPhase { Ready, Call, Base, Return, Result }
+        enum FeedbackKind { Info, Correct, Incorrect, Hint }
 
         void BeginJumpTrail()
         {
@@ -350,7 +569,7 @@ namespace Fyp.Development.Recursion
             characterController.enabled = controllerBefore;
         }
 
-        IEnumerator Travel(Vector3 from, Vector3 to, float seconds)
+        IEnumerator Travel(Vector3 from, Vector3 to, float seconds, float arc)
         {
             float elapsed = 0;
             bool animationObserved = false;
@@ -364,7 +583,7 @@ namespace Fyp.Development.Recursion
                 float t = Mathf.Clamp01(elapsed / seconds);
                 float ease = t * t * (3f - 2f * t);
                 player.position = Vector3.Lerp(from, to, ease) + Vector3.up *
-                    (leapArcHeight * Mathf.Sin(Mathf.PI * t));
+                    (arc * Mathf.Sin(Mathf.PI * t));
                 yield return null;
             }
             player.position = to;
@@ -372,10 +591,84 @@ namespace Fyp.Development.Recursion
             if (animationObserved) animationActivationCount++;
         }
 
-        void SetStatus(string message)
+        void SetStatus(string message) => SetStatus(message, FeedbackKind.Info);
+
+        void SetStatus(string message, FeedbackKind kind)
         {
-            if (statusText != null) statusText.text = "Current n: " + currentN +
-                "   Calls executed: " + calls + "   Leaps completed: " + performed + "\n" + message;
+            bool structured = codeText != null;
+            if (statusText != null) statusText.text = structured ? Fyp.Development.UI.FypUiTheme.ForFont(message) :
+                "Current n: " + currentN + "   Calls executed: " + calls + "   Leaps completed: " + performed + "\n" + message;
+            if (!structured) return;
+            if (stateText != null) stateText.text = playing || phase == JumpPhase.Result
+                ? "magicJump(" + requested + ")   |   current n = " + currentN + "   |   stack depth " + frames.Count + "   |   leaps " + performed
+                : attempts == 0 ? "Choose the starting value of n (0 to " + MaxN + ")" : "Attempt " + attempts + " finished   |   leaps made: " + performed;
+            codeText.text = BuildCode(activeLine);
+            PresentStack();
+            PresentSteps();
+            if (feedbackFill != null)
+                feedbackFill.color = kind == FeedbackKind.Correct ? Fyp.Development.UI.FypUiTheme.CorrectFill :
+                    kind == FeedbackKind.Incorrect ? Fyp.Development.UI.FypUiTheme.IncorrectFill :
+                    kind == FeedbackKind.Hint ? Fyp.Development.UI.FypUiTheme.HintFill : Fyp.Development.UI.FypUiTheme.InfoFill;
+            if (feedbackIcon != null)
+            {
+                var icon = kind == FeedbackKind.Correct ? iconCorrect : kind == FeedbackKind.Incorrect ? iconIncorrect : iconInfo;
+                if (icon != null) feedbackIcon.sprite = icon;
+            }
+        }
+
+        public static string BuildCode(int active)
+        {
+            string[] lines =
+            {
+                "void magicJump(int n) {",
+                "    if (n == 0) return;",
+                "    magicJump(n - 1);",
+                "    leap();",
+                "}"
+            };
+            var text = new System.Text.StringBuilder();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string number = Fyp.Development.UI.FypUiTheme.LineNumberTag + (i + 1) + "</color>  ";
+                text.Append(i == active ? number + Fyp.Development.UI.FypUiTheme.ActiveLineTag + lines[i] + "</color>" : number + lines[i]);
+                if (i < lines.Length - 1) text.Append('\n');
+            }
+            return text.ToString();
+        }
+
+        void PresentStack()
+        {
+            if (stackRows == null || stackLabels == null) return;
+            int depth = frames.Count;
+            for (int i = 0; i < stackRows.Length && i < stackLabels.Length; i++)
+            {
+                bool visible = i < depth;
+                stackRows[i].gameObject.SetActive(visible);
+                if (!visible) continue;
+                bool top = i == 0;
+                int n = frames[depth - 1 - i];
+                string tag = !top ? "" : phase == JumpPhase.Base ? "  BASE" : phase == JumpPhase.Return ? "  LEAP" : "  CALL";
+                stackLabels[i].text = top ? "<b>magicJump(" + n + ")" + tag + "</b>" : "magicJump(" + n + ")  waiting";
+                stackRows[i].color = top ? Fyp.Development.UI.FypUiTheme.GoldGlow : Color.white;
+                stackLabels[i].color = top ? Fyp.Development.UI.FypUiTheme.Ink : Fyp.Development.UI.FypUiTheme.Parchment;
+            }
+            if (stackHeading != null)
+                stackHeading.text = depth == 0 ? "<b>Call Stack</b>\n<size=68%>empty</size>" : "<b>Call Stack</b>\n<size=68%>depth " + depth + "  |  active frame at top</size>";
+        }
+
+        void PresentSteps()
+        {
+            if (stepsText == null) return;
+            string[] steps = { "Choose n", "Call down (push)", "Base case: n == 0", "Return: 1 leap each", "Check the landing" };
+            int current = phase == JumpPhase.Ready ? 0 : phase == JumpPhase.Call ? 1 : phase == JumpPhase.Base ? 2 : phase == JumpPhase.Return ? 3 : 4;
+            var text = new System.Text.StringBuilder("<b>Spell Steps</b>\n");
+            for (int i = 0; i < steps.Length; i++)
+            {
+                string line = (i + 1) + "  " + steps[i];
+                text.Append(i == current ? "<color=#6E3A2C><b>> " + line + "</b></color>" : "<color=#8A7A66>  " + line + "</color>");
+                if (i < steps.Length - 1) text.Append('\n');
+            }
+            stepsText.text = text.ToString();
         }
 
         public void SetDeveloperPrerequisiteOverride(bool unlocked)
@@ -393,6 +686,8 @@ namespace Fyp.Development.Recursion
             if (open) Close();
             ClearJumpTrail();
             completed = false;
+            SetCircle(false);
+            frames.Clear();
             requested = calls = performed = currentN = attempts = 0;
             animationPlayCount = 0;
             animationActivationCount = 0;
@@ -420,12 +715,15 @@ namespace Fyp.Development.Recursion
 
         void OnDisable()
         {
+            SetFade(0f);
             ClearJumpTrail();
             HideAllPlatforms();
             FinishAttemptAnimation();
             if (!open) return;
             if (playback != null) StopCoroutine(playback);
             playing = false;
+            if (closeButton != null) closeButton.interactable = true;
+            if (cameraFollow != null && cameraMoved) ExitSimulationCamera(false);
             if (!completed && jumpStartPoint != null && player != null) PlaceSafely(jumpStartPoint, true);
             Close();
         }
@@ -434,6 +732,9 @@ namespace Fyp.Development.Recursion
         {
             if (jumpTrail != null) Destroy(jumpTrail.gameObject);
             if (jumpTrailMaterial != null) Destroy(jumpTrailMaterial);
+            if (beacon != null) Destroy(beacon.gameObject);
+            if (beaconMaterial != null) Destroy(beaconMaterial);
+            if (fadeImage != null) Destroy(fadeImage.gameObject);
             if (castButton != null) castButton.onClick.RemoveListener(Submit);
             if (closeButton != null) closeButton.onClick.RemoveListener(Close);
         }

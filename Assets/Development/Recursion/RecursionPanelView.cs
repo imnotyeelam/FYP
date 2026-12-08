@@ -37,10 +37,16 @@ namespace Fyp.Development.Recursion
                 text.color = kind == 1 ? new Color(1, .65f, .55f) : new Color(.66f, .94f, .79f);
                 return;
             }
+            // Live Magic Tutor replies always use the blue hint style, so they read differently from local hints.
+            if (text.text != null && text.text.StartsWith(ChallengeAIFeedback.TutorLabel)) kind = 2;
             text.color = kind == 1 ? Fyp.Development.UI.FypUiTheme.IncorrectText : Fyp.Development.UI.FypUiTheme.Ink;
             if (box != null)
+            {
                 box.color = kind == 1 ? Fyp.Development.UI.FypUiTheme.IncorrectFill :
                     kind == 2 ? Fyp.Development.UI.FypUiTheme.HintFill : Fyp.Development.UI.FypUiTheme.CorrectFill;
+                // An empty feedback box carries no information: hide its backdrop until there is something to say.
+                box.enabled = !string.IsNullOrWhiteSpace(text.text);
+            }
         }
         public TMP_Text title, code, state, explanation, progress, emptyStack;
         public TMP_Text[] frameLabels;
@@ -97,7 +103,7 @@ namespace Fyp.Development.Recursion
             state.text = $"{step.Phase} | n = {(step.Parameter.HasValue ? step.Parameter.ToString() : "--")}\n" +
                 $"Line {(step.ActiveLine >= 0 ? (step.ActiveLine + 1).ToString() : "--")} | {playback.Trace.ActionName}: {step.ActionCount}";
             explanation.text = step.Explanation;
-            progress.text = $"Checkpoint {playback.Index + 1} / {playback.Trace.Steps.Count} - drag to jump";
+            progress.text = $"Checkpoint {playback.Index + 1} / {playback.Trace.Steps.Count}";
             previousButton.interactable = playback.CanPrevious;
             nextButton.interactable = playback.CanNext;
             updating = true;

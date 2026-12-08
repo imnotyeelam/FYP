@@ -13,14 +13,30 @@ namespace Fyp.Development.Recursion
         // The retired H4 entrance retains route/prerequisite references without receiving E input.
         public Ruin02FarmAccess farmAccess;
         [Min(.5f)] public float messageSeconds = 2.5f;
+        public enum Route { Combined, FarmOnly, HubOnly }
+        [Tooltip("Combined = original single stone (lock -> farm -> collect -> hub). FarmOnly / HubOnly split the same " +
+                 "state machine across two stones; the prerequisites are identical and nothing can be skipped.")]
+        public Route route = Route.Combined;
+        [Tooltip("Optional interaction origin for a second stone (defaults to the return entrance).")]
+        public Transform originOverride;
+        [Min(0f)] public float rangeOverride;
+        [Tooltip("Face the follow camera along the arrival marker after travel.")]
+        public bool alignCameraOnArrival;
 
         public bool UsesSharedInteraction => true;
-        public Transform InteractionOrigin => returnEntrance != null ? returnEntrance.transform : transform;
-        public float SharedInteractionRange => returnEntrance != null ? returnEntrance.interactionDistance : 0f;
+        public Transform InteractionOrigin => originOverride != null ? originOverride : returnEntrance != null ? returnEntrance.transform : transform;
+        public float SharedInteractionRange => rangeOverride > 0f ? rangeOverride : returnEntrance != null ? returnEntrance.interactionDistance : 0f;
         public int SharedInteractionPriority => 20;
         public bool FarmCompleted => farmAccess != null && farmAccess.console != null &&
             farmAccess.console.simulation != null && farmAccess.console.simulation.IsComplete;
-        public string SharedHint => progress != null && progress.HasFragment(FragmentProgressTracker.Ruin02)
+        bool HasFragment => progress != null && progress.HasFragment(FragmentProgressTracker.Ruin02);
+        public string SharedHint => route == Route.FarmOnly
+            ? farmAccess != null && farmAccess.StaffCompleted
+                ? FarmCompleted ? "Magical Farm (complete)\nPress [E] to Revisit the Farm" : "Magical Farm Gateway\nPress [E] to Travel to the Magical Farm"
+                : "Magical Farm Gateway (sealed)\nPress [E] to Inspect"
+            : route == Route.HubOnly
+            ? HasFragment ? "Return Stone\nPress [E] to Return to Main Hub" : "Return Stone (sealed)\nPress [E] to Check Requirements"
+            : progress != null && progress.HasFragment(FragmentProgressTracker.Ruin02)
             ? "Press [E] to Return to Hub"
             : farmAccess != null && farmAccess.StaffCompleted
                 ? FarmCompleted ? "Press [E] to Check Return Requirements" : "Press [E] to Enter Magical Farm"
@@ -36,6 +52,19 @@ namespace Fyp.Development.Recursion
         public void InteractFromShared()
         {
             if (!CanSharedInteract) return;
+            if (route == Route.FarmOnly)
+            {
+                if (!farmAccess.StaffCompleted) FragmentRewardToast.Show(lockedMessage, "Restore all four staffs and finish the restoration first!", messageSeconds);
+                else TeleportSafely(farmAccess.destination);
+                return;
+            }
+            if (route == Route.HubOnly)
+            {
+                if (HasFragment) TeleportSafely(returnEntrance.destination);
+                else FragmentRewardToast.Show(lockedMessage, !farmAccess.StaffCompleted ? "Restore all four staffs first!" :
+                    !FarmCompleted ? "Complete the Magical Farm first.\nUse the Magical Farm Gateway stone." : "Collect the magic fragment first!", messageSeconds);
+                return;
+            }
             if (progress.HasFragment(FragmentProgressTracker.Ruin02))
             {
                 TeleportSafely(returnEntrance.destination);
@@ -67,6 +96,7 @@ namespace Fyp.Development.Recursion
             {
                 farmAccess.console.cameraFollow.transform.position += offset;
             }
+            if (alignCameraOnArrival) RuinEntrance.AlignCamera(farmAccess.console.cameraFollow);
             Physics.SyncTransforms();
             InteractionHintManager.Instance?.HideAll();
         }

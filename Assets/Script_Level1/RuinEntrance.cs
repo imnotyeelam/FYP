@@ -20,9 +20,26 @@ public class RuinEntrance : MonoBehaviour, ISharedInteractionTarget
     public float SharedInteractionRange => interactionDistance;
     public bool CanSharedInteract => isActiveAndEnabled && player != null && destination != null && teleportManager != null;
     public string SharedHint => sharedHint;
+    [Tooltip("Optional follow camera (CwpThirdPersonCamera) turned to face the arrival direction after travel.")]
+    public MonoBehaviour alignCameraOnArrival;
+
     public void InteractFromShared()
     {
-        if (useSharedInteraction && CanSharedInteract) teleportManager.TeleportTo(destination);
+        if (useSharedInteraction && CanSharedInteract) Travel();
+    }
+
+    void Travel()
+    {
+        teleportManager.TeleportTo(destination);
+        AlignCamera(alignCameraOnArrival);
+    }
+
+    /// <summary>Turns a follow camera behind the player (arrival markers face the important area).</summary>
+    public static void AlignCamera(MonoBehaviour followCamera)
+    {
+        if (followCamera == null) return;
+        followCamera.SendMessage("ResetBehindTarget", SendMessageOptions.DontRequireReceiver);
+        followCamera.SendMessage("SnapToTarget", SendMessageOptions.DontRequireReceiver);
     }
 
     void Update()
@@ -44,7 +61,7 @@ public class RuinEntrance : MonoBehaviour, ISharedInteractionTarget
             Keyboard.current.eKey.wasPressedThisFrame)
         {
             if (teleportManager != null)
-                teleportManager.TeleportTo(destination);
+                Travel();
         }
     }
 }

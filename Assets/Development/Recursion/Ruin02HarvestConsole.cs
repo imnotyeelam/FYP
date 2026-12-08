@@ -37,6 +37,9 @@ namespace Fyp.Development.Recursion
         float cameraFov;
         Quaternion cameraRotation;
         string message = "";
+        /// <summary>Definitions of the helper functions the harvest spell can call (shown before the third blank).</summary>
+        public const string HelperNote = "Helpers: hasCrop(row, n) is true when plot n of this row holds a carrot; " +
+            "collectCrop(row, n) harvests it.";
         HarvestConsoleMessageKind messageKind = HarvestConsoleMessageKind.Info;
         int rowsAtMessage;
         // Wizard visuals are hidden while the console camera is active; controller/colliders are untouched.
@@ -135,7 +138,8 @@ namespace Fyp.Development.Recursion
             if (statusBoard != null) { statusBoardBefore = statusBoard.activeSelf; statusBoard.SetActive(false); }
             panel.SetActive(true);
             message = simulation.IsComplete ? "" :
-                $"Row {simulation.CompletedRows + 1} of 3: type the missing expression, then press Run Row.";
+                $"Row {simulation.CompletedRows + 1} of 3: type the missing expression, then press Run Row." +
+                (simulation.CompletedRows + 1 == 3 ? "\n" + HelperNote : "");
             messageKind = HarvestConsoleMessageKind.Info;
             closePending = false;
             input.text = "";
@@ -210,7 +214,8 @@ namespace Fyp.Development.Recursion
             if (!simulation.IsRunning && !simulation.IsComplete && !closePending &&
                 messageKind == HarvestConsoleMessageKind.Correct && simulation.CompletedRows > rowsAtMessage)
             {
-                message = $"Row {simulation.CompletedRows} harvested! Now fill in the missing expression for Row {row}.";
+                message = $"Row {simulation.CompletedRows} harvested! Now fill in the missing expression for Row {row}." +
+                    (row == 3 ? "\n" + HelperNote : "");
                 messageKind = HarvestConsoleMessageKind.Info;
             }
             var step = simulation.IsRunning ? simulation.CurrentStep : null;

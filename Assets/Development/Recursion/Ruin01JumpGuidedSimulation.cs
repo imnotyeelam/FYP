@@ -108,12 +108,14 @@ namespace Fyp.Development.Recursion
         void ShowStack(int depth)
         {
             StackDepth=depth;
+            // Active frame at the top (same convention as the other recursion simulations): row 0 = most recent call.
             for(int i=0;i<stackFrames.Length;i++)
             {
                 stackFrames[i].transform.parent.gameObject.SetActive(i<depth);
-                stackFrames[i].text=$"magicJump({3-i})"+(i==depth-1 ? "  < TOP" : "  waiting");
+                bool top=i==0;
+                int n=3-(depth-1-i);
+                stackFrames[i].text=$"magicJump({n})"+(top ? "  [active]" : "  [waiting]");
                 // UI-C3 presentation: the active (top) frame is GoldGlow with Ink text.
-                bool top=i==depth-1;
                 var frame=stackFrames[i].transform.parent.GetComponent<UnityEngine.UI.Image>();
                 if(frame!=null) frame.color=top?Fyp.Development.UI.FypUiTheme.GoldGlow:Color.white;
                 stackFrames[i].color=top?Fyp.Development.UI.FypUiTheme.Ink:Fyp.Development.UI.FypUiTheme.Parchment;

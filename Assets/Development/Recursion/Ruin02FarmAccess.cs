@@ -6,6 +6,8 @@ namespace Fyp.Development.Recursion
 {
     public sealed class Ruin02FarmAccess : MonoBehaviour, ISharedInteractionTarget, ISharedInteractionPriority
     {
+        [Tooltip("Face the follow camera along the arrival marker after travel.")]
+        public bool alignCameraOnArrival;
         public bool isFarmReturn;
         public Ruin02PracticeController practice;
         public Ruin02AirRestoration restoration;
@@ -46,6 +48,7 @@ namespace Fyp.Development.Recursion
             if (controller != null) controller.enabled = controllerBefore;
             player.GetComponent<PlayerMovement>()?.ResetVerticalVelocity();
             console.cameraFollow.transform.position += offset;
+            if (alignCameraOnArrival) RuinEntrance.AlignCamera(console.cameraFollow);
             Physics.SyncTransforms();
             InteractionHintManager.Instance?.HideAll();
         }

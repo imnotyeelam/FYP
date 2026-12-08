@@ -155,9 +155,13 @@ namespace Fyp.Development.Recursion
 
         void Present(string explanation)
         {
-            string text = $"MAGICAL HARVEST\nRow {CurrentStep?.Row ?? 0}/3   n = {CurrentStep?.N ?? 0}" +
-                $"   {CurrentStep?.Phase.ToString() ?? "Ready"}   Stack {StackDepth}\n" +
-                $"Plots checked {PlotsChecked}/30   Carrots {CropsHarvested}/15\n{explanation}";
+            // Live status board (presentation only; reads the simulation's own counters).
+            string counts = $"Rows harvested {CompletedRows}/3    Plots checked {PlotsChecked}/30    Carrots collected {CropsHarvested}/15";
+            string text = IsComplete
+                ? $"HARVEST COMPLETE\n{counts}\n{explanation}"
+                : $"MAGICAL HARVEST\n{counts}\n" +
+                  (IsRunning ? $"Row {CurrentStep?.Row ?? 0}/3   n = {CurrentStep?.N ?? 0}   {CurrentStep?.Phase.ToString() ?? "Ready"}   Stack {StackDepth}\n" : "") +
+                  explanation;
             if (statusDisplay != null) statusDisplay.text = text;
             else debugDisplay.text = text;
         }

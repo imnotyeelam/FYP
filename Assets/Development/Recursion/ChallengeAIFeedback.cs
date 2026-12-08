@@ -56,7 +56,11 @@ namespace Fyp.Development.Recursion
         [Tooltip("Legacy value kept for serialization only; AIFeedbackManager.feedbackTimeoutSeconds applies to every client.")]
         [Min(1)] public int timeoutSeconds = 12;
 
-        const string TutorLabel = "<b>Magic Tutor:</b> ";
+        /// <summary>Shared labels so players can tell live Magic Tutor replies from deterministic local hints.</summary>
+        public const string TutorLabel = "<b>Magic Tutor (AI):</b> ";
+        public const string PracticeTutorLabel = "<b>Magic Tutor (practice mode):</b> ";
+        public const string LocalLabel = "<b>Spell Hint (local):</b> ";
+        public const string TutorThinking = "<i>The Magic Tutor is thinking...</i>";
         const string ThinkingNote = "\n<size=85%><i>The Magic Tutor is thinking...</i></size>";
         const string OfflineNote = "\n<size=80%><i>(Magic Tutor offline - local hint)</i></size>";
         static string UnavailableNote(string reason) => FailureNote(AIBackendStatus.PlayerNote(reason));
@@ -95,7 +99,7 @@ namespace Fyp.Development.Recursion
             {
                 // Same rejected answer while a reply is in flight: keep that request, refresh its target.
                 pendingApply = apply; pendingLocal = localHint;
-                apply(localHint + ThinkingNote, false);
+                apply(Local(localHint) + ThinkingNote, false);
                 return;
             }
             Cancel();
@@ -106,19 +110,19 @@ namespace Fyp.Development.Recursion
                 return;
             }
             if (manager == null || !isActiveAndEnabled)
-            { LastSource = ChallengeFeedbackSource.LocalOnly; LastWasLiveAI = false; apply(localHint, false); return; }
+            { LastSource = ChallengeFeedbackSource.LocalOnly; LastWasLiveAI = false; apply(Local(localHint), false); return; }
             if (!AIBackendStatus.CanRequestFeedback(out string unavailable))
             {
                 // Backend not usable right now: local hint immediately, no request, no waiting.
                 LastSource = ChallengeFeedbackSource.Unavailable; LastWasLiveAI = false; LastUnavailableReason = unavailable;
-                apply(localHint + UnavailableNote(unavailable), false);
+                apply(Local(localHint) + UnavailableNote(unavailable), false);
                 return;
             }
 
             data.attemptCount = data.attemptCount > 0 ? data.attemptCount : NextAttempt(data);
             Pending = true; pendingKey = key; pendingApply = apply; pendingLocal = localHint;
             LastSource = ChallengeFeedbackSource.Pending;
-            apply(localHint + ThinkingNote, false);
+            apply(Local(localHint) + ThinkingNote, false);
             LastPayload = JsonUtility.ToJson(data);
             RequestCount++;
             routine = StartCoroutine(Run(version, key, data.protectedAnswer, LastPayload));
@@ -193,17 +197,21 @@ namespace Fyp.Development.Recursion
             if (text != null)
             {
                 lastKey = key;
-                lastText = TutorLabel + Fyp.Development.UI.FypUiTheme.ForFont(text);
+                lastText = (source == ChallengeFeedbackSource.Mock ? PracticeTutorLabel : TutorLabel) + Fyp.Development.UI.FypUiTheme.ForFont(text);
                 apply?.Invoke(lastText, true);
             }
             else
             {
                 Debug.LogWarning($"{challengeName} AI feedback: {source}{(httpStatus > 0 ? " (HTTP " + httpStatus + ")" : "")}; local hint shown.", this);
-                apply?.Invoke(local + (source == ChallengeFeedbackSource.Withheld ? "" : FailureNote(failureNote)), false);
+                apply?.Invoke(Local(local) + (source == ChallengeFeedbackSource.Withheld ? "" : FailureNote(failureNote)), false);
             }
         }
 
         /// <summary>Defence in depth (the backend also checks): reject a reply containing the protected answer.</summary>
+        /// <summary>Prefixes a deterministic local hint with the local label (once; empty stays empty).</summary>
+        public static string Local(string hint) =>
+            string.IsNullOrEmpty(hint) || hint.StartsWith(LocalLabel) ? hint : LocalLabel + hint;
+
         public static bool Leaks(string reply, string protectedAnswer)
         {
             if (string.IsNullOrWhiteSpace(reply) || string.IsNullOrWhiteSpace(protectedAnswer)) return false;

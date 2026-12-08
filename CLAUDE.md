@@ -38,7 +38,7 @@ Read `FYP_HANDOVER.md` before modifying anything. It documents the audited basel
 
 - Books have three intro pages; standalone guides require explicit **Finish**. Replay/slider/illustrative movement must not mutate the real world or award fragments.
 - Bridge: six decisions, 22 source checkpoints, exactly three repairs on `placeStone(3/2/1)`, no zero/return placements, empty final stack. Preserve practice ownership and collider safety while broken/moving/settling.
-- Jump: eight-step UI example uses 3 leaps; real route has five destinations. Inputs 1..6; only 5 succeeds. Preserve supported-surface/prerequisite checks, animation, safe retry, temporary platform and trail cleanup.
+- Jump: eight-step UI example uses 3 leaps; real route has five destinations. Inputs 0..6 (validated locally, no AI); the simulation runs the real recursion: 0 = base case, 1..4 = short + falling animation + safe reset, 6 = safe overshoot landing beyond the golden circle (no fragment), only 5 lands in the circle (turns green) and succeeds. Preserve supported-surface/prerequisite checks, animation, safe retry, temporary platform and trail cleanup.
 - Ruin 1 fragment requires real bridge completion and successful landing, then separate E collection. Developer override alone cannot earn it.
 - Staff: six typed questions, 28 checkpoints, Continue-paced initial descent, return restorations Air/Earth/Fire/Ice in order 1..4, no action at base case, final empty stack.
 - Farm: exact `Row01..03/Plot01..10/Soil` hierarchy, optional `Carrot`, total fifteen carrots. Three expression gates; return-phase plot checking. Final state must be 3 rows, 30 checked, 15 harvested, stack 0, not running. Preserve queued close and partial progress within the session.
