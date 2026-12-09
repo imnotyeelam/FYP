@@ -2201,7 +2201,7 @@ V3 was committed as `1c4c887`. The layout blockout `E:\FYP_Environment\Blender\R
   - Magic Book and console interactions, simulation and crystal states, camera, story, reward.
   - A manual walk-through, which has not been run in Play Mode.
 
-## 54. Ruin III Phase B: independent recursive programming challenge (9 Dec 2026), awaiting owner approval (uncommitted)
+## 54. Ruin III Phase B: independent recursive programming challenge (9 Dec 2026), approved and committed (780a5e5)
 
 The player writes the complete `void awakenMagic(int n)` at the Recursive Spell Console. Correctness is entirely local. There is still no crystal simulation, reward, Golden Tree, ending or audio. Ruin III stays optional: the console never touches fragments, `FragmentProgressTracker`, the Final Portal (Ruin01 AND Ruin02) or story state.
 
@@ -2318,3 +2318,129 @@ The player writes the complete `void awakenMagic(int n)` at the Recursive Spell 
 - Pressing E, Space or Tab while typing, to confirm there is no movement, interaction or developer panel.
 - Using the actual Developer panel button after the storybook has closed.
 - Opening during cinematics or challenges, and the widescreen and 1024x768 look in a player build.
+
+## 55. Ruin III Phase C: crystal awakening simulation (9 Dec 2026), awaiting owner approval (uncommitted)
+
+An accepted spell now plays its **own validated trace** on the five ritual crystals. Nothing is hard-coded: the reference solution and every accepted alternative play their actual `awakenMagic(5)` trace from `Ruin03SpellLanguage`. Ruin III stays optional; nothing here touches fragments, the Final Portal or the story.
+
+**Files**
+
+- `Assets/Development/Recursion/Ruin03TracePlayback.cs` is a pure model (no Unity). It steps a trace and owns the call stack (TOP = last), the awakened list and the phase: Ready, Calling, BaseCase, Returning, Complete.
+- It marks a trace inconsistent if:
+  - a return does not match the top frame;
+  - an awakening happens outside its own frame;
+  - a crystal is outside 1..5 or awakened twice;
+  - frames are left on the stack;
+  - the order is not 1..5.
+- An awakening in a frame that never recursed counts as the base case (for example an extra `n == 1` base case).
+- `Ruin03CrystalSimulation.cs` sits on `R3_MK_SpellConsole` and handles the overlay, camera, crystal looks, timing, Pause/Resume and completion.
+- `Ruin03SpellConsole.cs` gains the `simulation` and `launchDelay` (1.6 s) fields.
+- The installer (`Tools/FYP/Ruin III/Install Spell Console (Phase B)`) also builds `Canvas/Ruin03SimulationOverlay` and wires the simulation. It is still idempotent, reuses modal slots, and checks prerequisites before editing.
+
+**Flow**
+
+1. On an accepted cast, the console shows the accepted feedback plus "Watch the crystals...". Cast and Clear are disabled, and a second cast is ignored.
+2. After 1.6 s the console closes (draft kept) and `simulation.Play(result.Trace)` runs. Esc during that delay cancels the launch.
+3. `Play` refuses (and changes nothing) while already playing or for any trace that `IsPlayable` rejects. A dry run must reach Complete.
+4. While playing:
+   - movement and the follow camera are disabled;
+   - the cursor is unlocked for the Pause button;
+   - the player renderers are hidden, because the player stands between the simulation camera and the platform;
+   - the overlay is a registered modal, so E, the Developer panel (Tab) and story events are blocked.
+5. The camera blends to `R3_MK_SimulationCamera` (1.6 s), then the events play:
+   - Call 0.9 s;
+   - Base Case pause 1.8 s;
+   - Awaken 1.6 s (0.8 s grey-to-gold glow, a small scale pop and a 26-particle burst through `MagicMomentEffects.Emit`);
+   - Return 0.7 s.
+
+   The trace itself takes about 19 s, about 25 s including the camera moves and the completion hold.
+6. Completion:
+   - checks the stack is empty and 5/5 crystals are awake;
+   - plays a small burst at each crystal plus the platform centre;
+   - shows "The ancient crystals are awake! Every call returned in order, and the call stack is empty.";
+   - holds 2.8 s, blends the camera back (1.4 s) and restores everything.
+7. Controls: P or the button pauses and resumes (timing and glow freeze). Esc stops at once, or skips the closing hold once Complete.
+8. Stopping restores control, and the crystals return to the session's legitimate state: gold only if a full run has already completed. `OnDisable` stops safely.
+
+**State**
+
+- `Ruin03SpellConsole.Solved` (validation) and `Ruin03CrystalSimulation.Completed` (a full trace played to the end) are separate. A cast alone completes nothing.
+- `SimulationCompleted` fires **once per session**, on the first full completion. This is the Phase D hook for the future Guardian's Blessing. Replays play again (starting dormant) but never re-fire it.
+- Crystal look: runtime copies of the crystals' own `M_CW_Stone_Light` material, with `_EMISSION` enabled and `_BaseColor` and `_EmissionColor` lerped to `awakenedColor` (1, 0.78, 0.28) at `emissionIntensity` 0.6. Above about 1 the bloom washes the gold out to white.
+- Copies are destroyed on reset and on destroy. The shared asset is verified unchanged (CEC7BC, emission off). The numbered plinths are untouched.
+
+**Overlay** (no full-screen panel; cards are parchment `Popup_paper_bg`, Vanilla Caramel for general text, Cascadia Mono for code)
+
+- Top banner: the phase, with a coloured accent (Calling blue, Base Case gold, Return green), and the current action in mono.
+- Left card: Call Stack with six `UI_StackFrame` slots growing upward, a gold TOP tag on the top frame, "(empty)" when the stack is empty, and "first call at the bottom".
+- Right card: "Crystals Awakened" `n / 5`, five numbered pips, Pause/Resume, and the footer "P pause | Esc stop".
+- Bottom card: the completion message.
+- Crystal bounds projected through the camera never intersect a card at 16:9 or 4:3. At 4:3, crystal 1 ends at 0.25 against the stack card at 0.228, and crystal 5 starts at 0.71 against the progress card at 0.772.
+- At 1024x768 no text overflows; the footnotes were enlarged to at least 11 px.
+
+**Tests**
+
+- `Tools/FYP/Ruin III/Run Spell Validator Tests`: **52/52**, the 42 Phase B checks plus 10 new ones:
+  - per-event playback soundness (call pushes its n, return pops the matching top, each crystal awakens inside its own frame, order 1..5, final stack 0, Complete) for the reference and six accepted alternatives: one-line, guarded `n > 0`, if-else, `!n`, a different parameter name, and the extra `n == 1` base case (maximum depth 5);
+  - reference phases Calling > BaseCase > Returning > Complete, with no awakening while calling;
+  - refusal of malformed traces: a missing awakening, an unreturned frame, a mismatched return, swapped crystals, an empty trace;
+  - a rejected (pre-order) spell's trace is not playable.
+- Play Mode, driven directly because the unfocused editor pauses frames; Editor-only `DeveloperFastForward()` and `DeveloperSeek(n)` use the same playback model:
+  - the accepted cast launches;
+  - a double cast is ignored;
+  - Esc during the launch cancels (draft kept, control restored);
+  - Play takes control and hides the player;
+  - the console is not interactable while playing, and a second Play is refused;
+  - Stop restores control with the crystals dormant;
+  - seeking matches the stack and TOP, the counter and the gold crystals;
+  - a full run gives Completed, the event once, stack 0, 5 awake, 5 gold, control restored;
+  - a replay starts dormant, Stop keeps the gold, and a second full run does not re-fire the event;
+  - disabling mid-run restores control;
+  - the shared material is unchanged and no player renderers are left hidden.
+- The scene was saved in Edit Mode and is clean after Play Mode.
+- Preview: `LocalBackups/Ruin3Previews/Ruin3_CrystalSimulation_Wide.png` (the guarded alternative in the return phase).
+
+**Ruin III teleport fix (Developer Mode could not enter Ruin III)**
+
+- **Root cause:** `CwpRegionRecoveryRouter` enables only the `CwpFallRecovery` whose boundary is nearest the player, and Ruin III never had one (missed in Phase A).
+  - At `R3_MK_PlayerArrival` the nearest region was still the hub `P5_Runtime` (boundary ±66 m), which saw the player 1451 m outside.
+  - So on the next `LateUpdate` it moved them back to the last safe hub position. Reproduced in Play Mode: teleport, then the next frame snapped back to (-5, 0, 60).
+- The button itself was correct:
+  - `ruin03Button` (Canvas/DeveloperPanel/TeleportRuin03Button) gets its listener at runtime in `Awake`;
+  - `ruin03ArrivalSpawn` is `Region_Ruin03/Markers_GameplayMigration/R3_MK_PlayerArrival`, with ground under it;
+  - it needs no fragments or story state.
+  - `StoryDirector` maps Ruin III to `Region.Unknown` (reserved) and only reads state, so it never blocks or moves the player.
+- **Fix:** `Ruin03SpellConsoleInstaller.EnsureFallRecovery()` adds `Region_Ruin03/R3_FallRecovery`:
+  - boundary from the 56 `R3_COL_Boundary` ring boxes in world XZ (arrival 3.6 m inside, every marker inside);
+  - fallback `R3_MK_PlayerArrival`, killHeight -10, disabled by default;
+  - registered in the router (5 regions).
+  - It runs from Install and from `Ruin03RegionBuilder.Build()`, so a region rebuild keeps it. Idempotent.
+- **Verified in Play Mode** with 0 fragments and the story not completed:
+  - Developer panel, then Ruin III, gives (0, 0.1, -1517);
+  - movement, camera follow, CharacterController and locked cursor are restored;
+  - the router switches to `R3_FallRecovery`, with no recovery over five frames;
+  - the hub trip back works.
+- No main-story requirement, entrance or unlock changed.
+
+**Entering Ruin III to test**
+
+1. Press Play in `CozyWoodland_Production`.
+2. Finish or close the opening storybook so you can move.
+3. Press **Tab**, then **Ruin III (optional)**. Tab needs normal control: no open panel, cinematic or challenge.
+4. You arrive on the path south of the library. Walk about 13 m north to the Spell Console and press **E**.
+
+**Not run (manual)**
+
+- Real-time playback feel and duration.
+- Camera blends in and out.
+- Burst look.
+- Clicking the Pause button with the mouse.
+- Esc and P during real playback.
+- A true 1024x768 visual capture (the editor window is too small; the geometric and overflow checks above stand in for it).
+- A player build.
+
+## 56. Ruin II practice UI: explanation line removed (9 Dec 2026), awaiting owner approval (uncommitted)
+
+- Owner request: drop the top-right explanation line (e.g. "Back in sealMagic(1) after sealMagic(0) finished."); the call stack, code highlight and question already convey it. Presentation only; no gameplay, trace, question or validation change.
+- `Ruin02PracticePanel.Present()` no longer writes `details.explanation` and keeps it inactive. Scene: `Canvas/Ruin02PracticePanel/Explanation` and `InfoBox_Explanation` inactive; right column re-spaced to the code-well top: PracticeQuestion y .81-.91, AnswerInput .71-.79, FeedbackBox .14-.68 (text .15-.67). x anchors unchanged.
+- Checked in Play Mode at 1920x1080 and 1024x768: the longest absorb prompt fits on two lines at 1024x768 without overflow. Previews: `LocalBackups/Ruin2Previews/Ruin2_Practice_NoExplanation_Wide_v2.png`, `..._1024.png`. The Ruin II guided simulation (`Ruin02SpellbookSimulation`) still shows its explanations.

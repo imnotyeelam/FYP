@@ -32,6 +32,12 @@ namespace Fyp.Development.Recursion
         [Tooltip("Phase B: the backend, participant authentication and quota are unchanged, so live tutor requests stay off.")]
         public bool useMagicTutor;
 
+        [Header("Phase C simulation")]
+        [Tooltip("Plays the validated trace on the crystals after an accepted cast.")]
+        public Ruin03CrystalSimulation simulation;
+        [Tooltip("How long the accepted feedback stays visible before the console closes and the simulation starts.")]
+        [Min(0f)] public float launchDelay = 1.6f;
+
         [Header("Interaction")]
         [Min(1f)] public float interactionRange = 3f;
 
@@ -61,7 +67,7 @@ namespace Fyp.Development.Recursion
         public bool UsesSharedInteraction => true;
         public Transform InteractionOrigin => transform;
         public float SharedInteractionRange => interactionRange;
-        public bool CanSharedInteract => isActiveAndEnabled && !IsOpen && player != null && movement != null && movement.enabled && CursorManager.allowCursorLock;
+        public bool CanSharedInteract => isActiveAndEnabled && !IsOpen && (simulation == null || !simulation.IsPlaying) && player != null && movement != null && movement.enabled && CursorManager.allowCursorLock;
         public string SharedHint => Solved ? "Press [E] to review your spell at the Recursive Spell Console" : "Press [E] to use the Recursive Spell Console";
         public void InteractFromShared() { if (CanSharedInteract) Open(); }
 
@@ -112,6 +118,8 @@ namespace Fyp.Development.Recursion
         public void Close()
         {
             if (!IsOpen) return;
+            if (launching != null) { StopCoroutine(launching); launching = null; }   // closing early cancels the pending simulation
+            SetCastInteractable(true);
             if (aiFeedback != null) aiFeedback.Cancel();
             IsOpen = false;
             if (panel != null) panel.SetActive(false);
@@ -123,6 +131,21 @@ namespace Fyp.Development.Recursion
         }
 
         void OnDisable() { if (IsOpen) Close(); }
+
+        Coroutine launching;
+
+        // Shows the accepted feedback briefly, closes the console (restoring its saved state, draft kept) and hands over to the simulation.
+        System.Collections.IEnumerator Launch(SpellResult accepted)
+        {
+            SetCastInteractable(false);
+            float end = Time.unscaledTime + launchDelay;
+            while (Time.unscaledTime < end) { if (!IsOpen) { launching = null; yield break; } yield return null; }
+            launching = null;
+            Close();
+            if (simulation != null) simulation.Play(accepted.Trace);
+        }
+
+        void SetCastInteractable(bool on) { if (castButton != null) castButton.interactable = on; if (clearButton != null) clearButton.interactable = on; }
         void OnDestroy()
         {
             if (castButton != null) castButton.onClick.RemoveListener(Cast);
@@ -176,7 +199,7 @@ namespace Fyp.Development.Recursion
 
         public void Cast()
         {
-            if (!IsOpen || codeInput == null) return;
+            if (!IsOpen || codeInput == null || launching != null) return;   // one accepted cast launches once
             string code = codeInput.text;
             var result = Ruin03SpellLanguage.Validate(code);
             Attempts++; LastResult = result;
@@ -184,8 +207,10 @@ namespace Fyp.Development.Recursion
             {
                 Solved = true;
                 if (aiFeedback != null) aiFeedback.Cancel();
-                Present(result.Message, Kind.Correct);
+                bool simulate = simulation != null && simulation.isActiveAndEnabled && !simulation.IsPlaying && Ruin03CrystalSimulation.IsPlayable(result.Trace);
+                Present(simulate ? result.Message + "\nWatch the crystals as your spell unfolds..." : result.Message, Kind.Correct);
                 SetTutor("");
+                if (simulate) launching = StartCoroutine(Launch(result));
             }
             else
             {

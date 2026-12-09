@@ -44,7 +44,8 @@ namespace Fyp.Development.Recursion
             details.code.text=code+details.CodeClose;
             details.state.text=step.Phase+" | n = "+(step.Parameter.HasValue?step.Parameter.ToString():"--")+
                 " | absorbMagic: "+step.ActionCount+" / 4";
-            details.explanation.text=step.Explanation;
+            // The top explanation line is not shown: the stack, code highlight and question already convey it.
+            if(details.explanation!=null && details.explanation.gameObject.activeSelf)details.explanation.gameObject.SetActive(false);
             details.emptyStack.gameObject.SetActive(step.Frames.Count==0);
             for(int row=0;row<details.frameLabels.Length;row++)
             {

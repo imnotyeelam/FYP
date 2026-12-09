@@ -1,6 +1,6 @@
 // Ruin III Phase B installer: builds the Recursive Spell Console panel (Magic Farm design language) under Canvas, attaches
 // Ruin03SpellConsole to the R3_MK_SpellConsole marker (top of the console prop), registers the shared E target and modal panel, and adds the
-// Editor-only Developer Mode "Ruin III" teleport. Edit Mode only; refuses a dirty scene; idempotent (rebuilds its own panel).
+// Editor-only Developer Mode "Ruin III" teleport, and (Phase C) the crystal simulation with its compact overlay. Edit Mode only; refuses a dirty scene; idempotent (rebuilds its own panel).
 // Menu: Tools/FYP/Ruin III/Install Spell Console (Phase B)
 using System.Collections.Generic;
 using System.Linq;
@@ -17,7 +17,8 @@ namespace Fyp.Development.Recursion.EditorTools
     {
         const string ScenePath = "Assets/Scenes/CozyWoodland_Production.unity", PanelName = "Ruin03SpellConsolePanel";
         static TMP_FontAsset fantasy, mono;
-        static Sprite paper, well, moss, paperButton, info;
+        static Sprite paper, well, moss, paperButton, info, stackFrame;
+        const string OverlayName = "Ruin03SimulationOverlay";
 
         [MenuItem("Tools/FYP/Ruin III/Install Spell Console (Phase B)")]
         public static string Install()
@@ -36,6 +37,8 @@ namespace Fyp.Development.Recursion.EditorTools
                 return Log("Refused: missing farm console, R3_MK_SpellConsole, R3_MK_PlayerArrival or InteractionHintManager.");
             var canvas = farm.panel.transform.parent;
             if (!ReadStyle(farm.panel.transform)) return Log("Refused: could not read the farm panel fonts/sprites.");
+            for (int i = 1; i <= 5; i++) if (GameObject.Find("Region_Ruin03/Environment/R3_Magic/R3_Crystal_" + i) == null) return Log("Refused: R3_Crystal_" + i + " missing.");
+            if (GameObject.Find("Region_Ruin03/Markers_GameplayMigration/R3_MK_SimulationCamera") == null) return Log("Refused: R3_MK_SimulationCamera missing.");
 
             Undo.SetCurrentGroupName("Install Ruin III Spell Console");
             var old = canvas.Find(PanelName);
@@ -144,6 +147,10 @@ namespace Fyp.Development.Recursion.EditorTools
             console.feedbackBox = fbImg; console.feedbackAccent = accent;
             console.castButton = cast; console.clearButton = clear; console.closeButton = close;
             console.aiFeedback = ai; console.useMagicTutor = false; console.interactionRange = 3f;
+            var oldOverlay = canvas.Find(OverlayName); int oldOverlayIndex = -1;
+            if (oldOverlay != null) { for (int i = 0; i < ihm.modalPanels.Length; i++) if (ihm.modalPanels[i] == oldOverlay.gameObject) oldOverlayIndex = i; Undo.DestroyObjectImmediate(oldOverlay.gameObject); }
+            var sim = BuildSimulation(canvas, panel, prop, farm);
+            console.simulation = sim; console.launchDelay = 1.6f;
             // Edit-time preview text (Start() rewrites the same strings at runtime).
             title.text = Ruin03SpellConsole.Title; task.text = Ruin03SpellConsole.TaskLine;
             sig.text = Ruin03SpellConsole.Signature; helperSig.text = Ruin03SpellConsole.HelperSignature; helper.text = Ruin03SpellConsole.HelperDoc;
@@ -156,6 +163,8 @@ namespace Fyp.Development.Recursion.EditorTools
             var modals = so.FindProperty("modalPanels");
             if (oldModalIndex >= 0 && oldModalIndex < modals.arraySize) modals.GetArrayElementAtIndex(oldModalIndex).objectReferenceValue = panel.gameObject;   // rebuild: same slot
             else AppendUnique(modals, panel.gameObject);
+            if (oldOverlayIndex >= 0 && oldOverlayIndex < modals.arraySize) modals.GetArrayElementAtIndex(oldOverlayIndex).objectReferenceValue = sim.overlay;
+            else AppendUnique(modals, sim.overlay);
             so.ApplyModifiedProperties();
 
             // ---------------------------------------------------------------- Developer Mode: Ruin III teleport (Editor-only panel)
@@ -180,21 +189,140 @@ namespace Fyp.Development.Recursion.EditorTools
                 devNote = "dev button added";
             }
 
+            string recovery = EnsureFallRecovery();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             var scaler = canvas.GetComponent<CanvasScaler>();
-            return Log($"Ruin III spell console installed ({devNote}); targets={ihm.interactionTargets.Length} modals={ihm.modalPanels.Length}; " +
+            return Log($"Ruin III spell console installed ({devNote}); {recovery}; targets={ihm.interactionTargets.Length} modals={ihm.modalPanels.Length}; " +
                        $"canvas scaler {(scaler ? scaler.uiScaleMode + " " + scaler.referenceResolution + " match " + scaler.matchWidthOrHeight : "none")}. Scene saved.");
         }
 
         // ---------------------------------------------------------------- helpers
+        // ---------------------------------------------------------------- Ruin III fall-recovery region (teleport fix)
+        /// <summary>Gives Ruin III its own CwpFallRecovery (boundary = the R3_COL_Boundary ring, fallback = R3_MK_PlayerArrival) and
+        /// registers it with CwpRegionRecoveryRouter. Without it the nearest region at Ruin III is the hub, whose recovery sees the
+        /// player ~1450 m outside its boundary and moves them straight back. Idempotent; the caller saves. Also used by the region builder.</summary>
+        public static string EnsureFallRecovery()
+        {
+            var root = GameObject.Find("Region_Ruin03");
+            var ring = GameObject.Find("Region_Ruin03/Collision/R3_COL_Boundary");
+            var arrival = GameObject.Find("Region_Ruin03/Markers_GameplayMigration/R3_MK_PlayerArrival");
+            var router = Object.FindFirstObjectByType<Fyp.Development.EnvironmentV2.Production.CwpRegionRecoveryRouter>(FindObjectsInactive.Include);
+            var hubGo = GameObject.Find("CWP_Production/P5_Runtime");
+            var hub = hubGo != null ? hubGo.GetComponent<Fyp.Development.EnvironmentV2.Production.CwpFallRecovery>() : null;
+            if (root == null || ring == null || arrival == null || router == null || hub == null || ring.transform.childCount < 3) return "fall recovery NOT set (missing ring/arrival/router/hub)";
+            var t = root.transform.Find("R3_FallRecovery");
+            if (t == null) { var go = new GameObject("R3_FallRecovery"); Undo.RegisterCreatedObjectUndo(go, "Ruin III fall recovery"); go.transform.SetParent(root.transform, false); t = go.transform; }
+            var r = t.GetComponent<Fyp.Development.EnvironmentV2.Production.CwpFallRecovery>();
+            if (r == null) r = Undo.AddComponent<Fyp.Development.EnvironmentV2.Production.CwpFallRecovery>(t.gameObject);
+            Undo.RecordObject(r, "Configure Ruin III fall recovery");
+            r.player = hub.player; r.movement = hub.movement; r.followCamera = hub.followCamera;
+            r.fallbackSpawn = arrival.transform; r.killHeight = -10f; r.outsideMargin = 1f;
+            var pts = new Vector2[ring.transform.childCount];
+            for (int i = 0; i < pts.Length; i++) { var p = ring.transform.GetChild(i).position; pts[i] = new Vector2(p.x, p.z); }   // world XZ, ring order
+            r.boundary = pts;
+            r.enabled = false;   // the router enables only the region the player is in
+            var so = new SerializedObject(router);
+            AppendUnique(so.FindProperty("regions"), r);
+            so.ApplyModifiedProperties();
+            return $"fall recovery R3 ({pts.Length} pts, router regions={router.regions.Length})";
+        }
+
+        // ---------------------------------------------------------------- Phase C: crystal simulation + compact overlay
+        static Ruin03CrystalSimulation BuildSimulation(Transform canvas, RectTransform consolePanel, GameObject host, Ruin02HarvestConsole farm)
+        {
+            var crystals = new Transform[5];
+            for (int i = 0; i < 5; i++) { var g = GameObject.Find("Region_Ruin03/Environment/R3_Magic/R3_Crystal_" + (i + 1)); if (g == null) return null; crystals[i] = g.transform; }
+            var camAnchor = GameObject.Find("Region_Ruin03/Markers_GameplayMigration/R3_MK_SimulationCamera");
+            var centre = GameObject.Find("Region_Ruin03/Markers_GameplayMigration/R3_MK_PlatformCentre");
+            if (camAnchor == null) return null;
+
+            var o = Rect(OverlayName, canvas, 0, 0, 1, 1);
+            o.transform.SetSiblingIndex(consolePanel.GetSiblingIndex() + 1);
+
+            // top banner: phase + current action
+            var banner = Rect("PhaseBanner", o, 0.26f, 0.86f, 0.74f, 0.975f);
+            Img(banner, paper, Color.white, Image.Type.Sliced);
+            var accent = Img(Rect("Accent", banner, 0.035f, 0.18f, 0.045f, 0.82f), null, Hex("C6A15B"));
+            var phase = Text("Phase", banner, 0.06f, 0.5f, 0.96f, 0.9f, fantasy, 30, Theme.Ink, TextAlignmentOptions.Center);
+            AutoSize(phase, 18, 30); phase.fontStyle = FontStyles.Bold;
+            var action = Text("Action", banner, 0.06f, 0.1f, 0.96f, 0.5f, mono, 22, Hex("3A2F25"), TextAlignmentOptions.Center);
+            AutoSize(action, 13, 22); action.richText = true;
+
+            // left card: call stack (bottom -> top) with a TOP tag
+            var stackCard = Rect("CallStackCard", o, 0.012f, 0.14f, 0.228f, 0.83f);
+            Img(stackCard, paper, Color.white, Image.Type.Sliced);
+            var sh = Text("Heading", stackCard, 0.08f, 0.9f, 0.92f, 0.97f, fantasy, 26, Theme.Ink, TextAlignmentOptions.Center);
+            AutoSize(sh, 16, 26); sh.fontStyle = FontStyles.Bold; sh.text = "Call Stack";
+            Img(Rect("Rule", stackCard, 0.12f, 0.893f, 0.88f, 0.897f), null, Hex("C6A15BD9"));
+            var frames = new Image[6]; var labels = new TMP_Text[6]; var tags = new GameObject[6];
+            for (int s = 0; s < 6; s++)
+            {
+                float y0 = 0.075f + s * 0.135f;
+                var fr = Rect("Frame" + (s + 1), stackCard, 0.07f, y0, 0.93f, y0 + 0.118f);
+                frames[s] = Img(fr, stackFrame != null ? stackFrame : well, stackFrame != null ? Color.white : Hex("E8CA92"), Image.Type.Sliced);
+                labels[s] = Text("Label", fr, 0.07f, 0.05f, 0.7f, 0.95f, mono, 21, Theme.Ink, TextAlignmentOptions.Left);
+                AutoSize(labels[s], 12, 21); labels[s].richText = false;
+                var tag = Rect("TopTag", fr, 0.71f, 0.2f, 0.96f, 0.8f);
+                Img(tag, well, Hex("C6A15B"), Image.Type.Sliced);
+                var tt = Text("Text", tag, 0, 0, 1, 1, fantasy, 18, Hex("2B2721"), TextAlignmentOptions.Center);
+                AutoSize(tt, 11, 18); tt.fontStyle = FontStyles.Bold; tt.text = "TOP";
+                tags[s] = tag.gameObject; fr.gameObject.SetActive(false);
+            }
+            var empty = Text("Empty", stackCard, 0.08f, 0.4f, 0.92f, 0.6f, fantasy, 22, Hex("6E5B47"), TextAlignmentOptions.Center);
+            AutoSize(empty, 13, 22); empty.text = "(empty)";
+            var bottom = Text("BottomNote", stackCard, 0.08f, 0.015f, 0.92f, 0.065f, fantasy, 18, Hex("6E5B47"), TextAlignmentOptions.Center);
+            AutoSize(bottom, 13, 18); bottom.text = "first call at the bottom";
+
+            // right card: crystals awakened + pause
+            var prog = Rect("ProgressCard", o, 0.772f, 0.6f, 0.988f, 0.975f);
+            Img(prog, paper, Color.white, Image.Type.Sliced);
+            var ph = Text("Heading", prog, 0.08f, 0.8f, 0.92f, 0.94f, fantasy, 24, Theme.Ink, TextAlignmentOptions.Center);
+            AutoSize(ph, 15, 24); ph.fontStyle = FontStyles.Bold; ph.text = "Crystals Awakened";
+            var counter = Text("Counter", prog, 0.08f, 0.56f, 0.92f, 0.8f, fantasy, 44, Theme.Ink, TextAlignmentOptions.Center);
+            AutoSize(counter, 24, 44); counter.text = "0 / 5";
+            var pips = new Image[5];
+            for (int i = 0; i < 5; i++)
+            {
+                float x0 = 0.12f + i * 0.155f;
+                var pip = Rect("Pip" + (i + 1), prog, x0, 0.42f, x0 + 0.13f, 0.54f);
+                pips[i] = Img(pip, well, Hex("8C8780"), Image.Type.Sliced);
+                var num = Text("Num", pip, 0, 0, 1, 1, fantasy, 18, Hex("2B2721"), TextAlignmentOptions.Center); AutoSize(num, 10, 18); num.text = (i + 1).ToString();
+            }
+            var pause = Button("PauseButton", prog, 0.12f, 0.17f, 0.88f, 0.36f, paperButton, "Pause [P]", Theme.Ink);
+            var footer = Text("Footer", prog, 0.06f, 0.03f, 0.94f, 0.15f, fantasy, 19, Hex("6E5B47"), TextAlignmentOptions.Center);
+            AutoSize(footer, 13, 19); footer.text = "P pause  |  Esc stop";
+
+            // completion card
+            var done = Rect("CompletionCard", o, 0.3f, 0.035f, 0.7f, 0.17f);
+            Img(done, paper, Color.white, Image.Type.Sliced);
+            Img(Rect("Accent", done, 0.03f, 0.2f, 0.037f, 0.8f), null, Hex("C6A15B"));
+            var doneText = Text("Message", done, 0.06f, 0.08f, 0.96f, 0.92f, fantasy, 26, Theme.Ink, TextAlignmentOptions.Center);
+            AutoSize(doneText, 15, 26);
+            done.gameObject.SetActive(false);
+            o.gameObject.SetActive(false);
+
+            var sim = host.GetComponent<Ruin03CrystalSimulation>(); if (sim == null) sim = Undo.AddComponent<Ruin03CrystalSimulation>(host);
+            Undo.RecordObject(sim, "Configure simulation");
+            sim.emissionIntensity = .6f; sim.crystals = crystals; sim.simulationCamera = camAnchor.transform; sim.platformCentre = centre != null ? centre.transform : null;
+            sim.effects = Object.FindFirstObjectByType<Fyp.Development.EnvironmentV2.Production.MagicMomentEffects>(FindObjectsInactive.Include);
+            sim.player = farm.player; sim.movement = farm.movement;
+            sim.follow = farm.cameraFollow as Fyp.Development.EnvironmentV2.Production.CwpThirdPersonCamera;
+            sim.cam = farm.cameraFollow != null ? farm.cameraFollow.GetComponent<Camera>() : Camera.main;
+            sim.overlay = o.gameObject; sim.phaseText = phase; sim.actionText = action; sim.counterText = counter; sim.footerText = footer;
+            sim.completionText = doneText; sim.completionCard = done.gameObject; sim.stackEmptyText = empty; sim.phaseAccent = accent;
+            sim.stackFrames = frames; sim.stackLabels = labels; sim.topTags = tags; sim.crystalPips = pips;
+            sim.pauseButton = pause; sim.pauseLabel = pause.GetComponentInChildren<TMP_Text>();
+            return sim;
+        }
+
         static bool ReadStyle(Transform farmPanel)
         {
             var all = farmPanel.GetComponentsInChildren<Transform>(true);
             Image I(string n) => all.Where(t => t.name == n).Select(t => t.GetComponent<Image>()).FirstOrDefault(i => i != null && i.sprite != null);
             TMP_Text T(string n) => all.Where(t => t.name == n).Select(t => t.GetComponent<TMP_Text>()).FirstOrDefault(x => x != null);
             fantasy = T("Title")?.font; mono = T("Code")?.font;
-            paper = I("PanelSurface")?.sprite; well = I("CodeWell")?.sprite; moss = I("Submit")?.sprite; paperButton = I("Close")?.sprite; info = I("Icon")?.sprite;
+            paper = I("PanelSurface")?.sprite; well = I("CodeWell")?.sprite; moss = I("Submit")?.sprite; paperButton = I("Close")?.sprite; info = I("Icon")?.sprite; stackFrame = I("StackFrame1")?.sprite;
             return fantasy != null && mono != null && paper != null && well != null && moss != null && paperButton != null;
         }
 

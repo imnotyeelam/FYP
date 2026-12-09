@@ -94,10 +94,51 @@ namespace Fyp.Development.Recursion.EditorTools
             Check(sb, ref pass, ref fail, "trace n=5: one base case, 6 returns", bases == 1 && returns == 6, $"bases={bases} returns={returns}");
             Check(sb, ref pass, ref fail, "trace n=5: awaken 1..5 after the base case", string.Join(",", awaken) == "1,2,3,4,5" && awakenAfterBase, string.Join(",", awaken));
 
+            // ---------- Phase C: trace playback (stack consistency, crystal order, phases) on accepted alternatives
+            foreach (int ci in new[] { 0, 1, 4, 5, 6, 7, 9 })
+            {
+                var (name, code, _) = Cases[ci];
+                var res = Ruin03SpellLanguage.Validate(code);
+                string why = "not accepted"; bool sound = res.IsCorrect && PlaybackSound(res.Trace, out why);
+                Check(sb, ref pass, ref fail, $"playback [{name}]", sound, why);
+            }
+            var refTrace = Ruin03SpellLanguage.Validate(Cases[0].code).Trace;
+            var phases = new List<string>(); var pb = new Ruin03TracePlayback(refTrace); bool awakenWhileCalling = false;
+            while (!pb.Finished) { var e = pb.Step(); var ph = pb.Phase.ToString(); if (phases.Count == 0 || phases[phases.Count - 1] != ph) phases.Add(ph); if (e.Kind == SpellTraceKind.Awaken && phases.Contains("Calling") && !phases.Contains("BaseCase")) awakenWhileCalling = true; }
+            Check(sb, ref pass, ref fail, "reference phases Calling > BaseCase > Returning > Complete", string.Join(">", phases) == "Calling>BaseCase>Returning>Complete" && !awakenWhileCalling, string.Join(">", phases));
+            // malformed traces are refused (the simulation never plays them)
+            var bad1 = new List<SpellTraceEvent>(refTrace); bad1.RemoveAt(bad1.FindIndex(e => e.Kind == SpellTraceKind.Awaken));
+            var bad2 = new List<SpellTraceEvent>(refTrace); bad2.RemoveAt(bad2.Count - 1);
+            var bad3 = new List<SpellTraceEvent>(refTrace); int r0 = bad3.FindIndex(e => e.Kind == SpellTraceKind.Return); bad3[r0] = new SpellTraceEvent(SpellTraceKind.Return, 4, bad3[r0].Depth);
+            var bad4 = new List<SpellTraceEvent>(refTrace); int a0 = bad4.FindIndex(e => e.Kind == SpellTraceKind.Awaken), a1 = bad4.FindIndex(a0 + 1, e => e.Kind == SpellTraceKind.Awaken); var tmp = bad4[a0]; bad4[a0] = new SpellTraceEvent(SpellTraceKind.Awaken, tmp.N, tmp.Depth, 2); bad4[a1] = new SpellTraceEvent(SpellTraceKind.Awaken, bad4[a1].N, bad4[a1].Depth, 1);
+            Check(sb, ref pass, ref fail, "refuses: missing awakening / unreturned frame / mismatched return / swapped crystals",
+                !Ruin03CrystalSimulation.IsPlayable(bad1) && !Ruin03CrystalSimulation.IsPlayable(bad2) && !Ruin03CrystalSimulation.IsPlayable(bad3) && !Ruin03CrystalSimulation.IsPlayable(bad4) && !Ruin03CrystalSimulation.IsPlayable(new List<SpellTraceEvent>()),
+                "");
+            var rejected = Ruin03SpellLanguage.Validate(Cases[11].code);   // pre-order: its failing trace must never play
+            Check(sb, ref pass, ref fail, "rejected spell's trace is not playable", !rejected.IsCorrect && !Ruin03CrystalSimulation.IsPlayable(rejected.Trace), rejected.Verdict.ToString());
+
             string summary = $"Ruin III spell validator: {pass} passed, {fail} failed";
             sb.Insert(0, summary + "\n");
             if (fail == 0) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
             return sb.ToString();
+        }
+
+        // Steps a trace and checks, at every event: calls push the called n, returns pop the matching top frame,
+        // each crystal awakens inside its own frame (top == its n) and before that frame is popped, order 1..5, stack ends empty.
+        static bool PlaybackSound(List<SpellTraceEvent> trace, out string why)
+        {
+            var p = new Ruin03TracePlayback(trace); var order = new List<int>(); int maxDepth = 0;
+            while (!p.Finished)
+            {
+                int before = p.Stack.Count; var e = p.Step();
+                if (e.Kind == SpellTraceKind.Call && (p.Stack.Count != before + 1 || p.Top != e.N)) { why = $"call {e.N} did not push"; return false; }
+                if (e.Kind == SpellTraceKind.Return && p.Stack.Count != before - 1) { why = $"return {e.N} did not pop"; return false; }
+                if (e.Kind == SpellTraceKind.Awaken) { if (p.Top != e.N || p.Stack.Count != before) { why = $"crystal {e.Crystal} outside its frame"; return false; } order.Add(e.Crystal); }
+                maxDepth = System.Math.Max(maxDepth, p.Stack.Count);
+                if (!p.Consistent) { why = p.Problem; return false; }
+            }
+            why = $"order {string.Join(",", order)}, max depth {maxDepth}, final stack {p.Stack.Count}, {p.Phase}";
+            return p.Consistent && p.Phase == SimulationPhase.Complete && p.Stack.Count == 0 && string.Join(",", order) == "1,2,3,4,5";
         }
 
         static string Repeat(string s, int n) { var b = new StringBuilder(); for (int i = 0; i < n; i++) b.Append(s); return b.ToString(); }

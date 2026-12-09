@@ -168,6 +168,7 @@ namespace Fyp.Development.EnvironmentV2.Production.Ruin03
 
             root.position = Origin;
             Physics.SyncTransforms();
+            log.AppendLine(Fyp.Development.Recursion.EditorTools.Ruin03SpellConsoleInstaller.EnsureFallRecovery());   // teleport/fall safety for this region
             EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
             log.AppendLine("saved " + scene.path);
             return log.ToString();
