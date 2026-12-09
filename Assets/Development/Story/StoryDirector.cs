@@ -14,7 +14,7 @@ namespace Fyp.Development.Story
     [DefaultExecutionOrder(100)]
     public sealed class StoryDirector : MonoBehaviour
     {
-        public enum Region { Unknown, Hub, Ruin1, Ruin2, Farm }
+        public enum Region { Unknown, Hub, Ruin1, Ruin2, Farm, Ruin3 }
 
         [Header("Story content (edit freely)")]
         public StoryPage[] pages = StoryScript.DefaultPages();
@@ -51,9 +51,12 @@ namespace Fyp.Development.Story
         public Ruin02PracticeController staffPractice;
         public Ruin02AirRestoration staffRestoration;
         public Ruin02HarvestConsole harvest;
+        [Tooltip("Ruin III optional trial (read only). The Magic Book reading is presented through this director.")]
+        public Ruin03SpellConsole ruin3Console;
+        public Ruin03CrystalSimulation ruin3Simulation;
 
         readonly HashSet<string> done = new HashSet<string>();
-        bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed;
+        bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed, ruin3BookRead;
         Region region = Region.Unknown;
         float regionSince;
         CharacterController playerController;
@@ -84,7 +87,7 @@ namespace Fyp.Development.Story
         public void BeginNewPlaythrough()
         {
             StopAllCoroutines();
-            done.Clear(); ruin1BookSeen = ruin2StudySeen = bridgeCrossed = harvestConsoleUsed = false; busy = false;
+            done.Clear(); ruin1BookSeen = ruin2StudySeen = bridgeCrossed = harvestConsoleUsed = ruin3BookRead = false; busy = false;
             StartCoroutine(RunOpening());
         }
 
@@ -109,13 +112,19 @@ namespace Fyp.Development.Story
         bool PortalStarted => finalPortal != null && (finalPortal.IsBusy || finalPortal.HasCompleted ||
                               (finalPortal.restoration != null && finalPortal.restoration.HasStartedRestoration));
         bool StoryComplete => progress != null && progress.IsMainStoryCompleted;
+        // Ruin III (optional): an accepted spell, then the completed awakening. The Library Restoration sequence
+        // (future phase) will extend Ruin3Restored; until then the completed crystal simulation is the restoration.
+        bool Ruin3SpellAccepted => ruin3Console != null && ruin3Console.Solved;
+        bool Ruin3Restored => ruin3Simulation != null && ruin3Simulation.Completed;
+        bool Ruin3Busy => (ruin3Console != null && ruin3Console.IsOpen) || (ruin3Simulation != null && ruin3Simulation.IsPlaying);
 
         static Region RegionOf(Vector3 p)
         {
             if (p.x < -750f) return Region.Ruin1;
             if (p.x > 750f) return p.z > 750f ? Region.Farm : Region.Ruin2;
             if (Mathf.Abs(p.z) < 750f) return Region.Hub;
-            return Region.Unknown; // reserved (Ruin III)
+            if (p.z < -750f) return Region.Ruin3;
+            return Region.Unknown;
         }
 
         bool InSanctuary
@@ -145,6 +154,7 @@ namespace Fyp.Development.Story
             if (staffPractice != null && (staffPractice.IsOpen || staffPractice.IsCinematicActive)) return false;
             if (staffRestoration != null && staffRestoration.IsPlaying) return false;
             if (harvest != null && (harvest.IsOpen || (harvest.simulation != null && harvest.simulation.IsRunning))) return false;
+            if (Ruin3Busy) return false;
             return true;
         }
 
@@ -152,7 +162,14 @@ namespace Fyp.Development.Story
 
         string ComputeObjective()
         {
-            if (StoryComplete) return StoryScript.Objectives.Explore;
+            if (region == Region.Ruin3) return Ruin3Objective();
+            if (StoryComplete)
+            {
+                // Optional Ruin III follow-up only after the main adventure; it never replaces main-story objectives.
+                if (Ruin3Restored && done.Contains(StoryScript.J_Ruin3Complete))
+                    return region == Region.Hub && InSanctuary ? StoryScript.Objectives.ReceiveBlessing : StoryScript.Objectives.ReturnTree;
+                return StoryScript.Objectives.Explore;
+            }
             bool r1 = Has(FragmentProgressTracker.Ruin01), r2 = Has(FragmentProgressTracker.Ruin02);
             switch (region)
             {
@@ -188,6 +205,29 @@ namespace Fyp.Development.Story
             }
         }
 
+        /// <summary>Ruin III objectives from actual state. Reading the Magic Book is guidance, never a gate:
+        /// opening the Spell Console also moves the objective on.</summary>
+        string Ruin3Objective()
+        {
+            if (Ruin3Restored) return StoryScript.Objectives.ReturnTree;
+            if (Ruin3SpellAccepted) return StoryScript.Objectives.RestoreLibrary;
+            if (ruin3BookRead) return StoryScript.Objectives.WriteAwakeningSpell;
+            return StoryScript.Objectives.InspectMagicBook;
+        }
+
+        /// <summary>True when the Ruin III Magic Book may present its reading now.</summary>
+        public bool CanReadRuin3Book => !busy && done.Contains(StoryScript.Opening) && region == Region.Ruin3 && SafeToPresent() &&
+                                        Find(StoryScript.I_Ruin3MagicBook) != null;
+
+        /// <summary>Presents the Ruin III Magic Book (replayable). Narrative only: it never unlocks or gates anything.</summary>
+        public bool ReadRuin3Book()
+        {
+            if (!CanReadRuin3Book) return false;
+            ruin3BookRead = true;
+            StartCoroutine(RunEvent(Find(StoryScript.I_Ruin3MagicBook), false));
+            return true;
+        }
+
         // ---------------------------------------------------------------- update
 
         void Update()
@@ -209,6 +249,7 @@ namespace Fyp.Development.Story
             }
             if (harvest != null && (harvest.IsOpen || (harvest.simulation != null && (harvest.simulation.IsRunning || harvest.simulation.CompletedRows > 0))))
                 harvestConsoleUsed = true;
+            if (ruin3Console != null && (ruin3Console.IsOpen || ruin3Console.Attempts > 0 || ruin3Console.Solved)) ruin3BookRead = true;
 
             CurrentObjective = ComputeObjective();
             if (hud != null)
@@ -265,6 +306,14 @@ namespace Fyp.Development.Story
                     if (done.Contains(StoryScript.E_FarmArrival)) return null;
                     if (FarmComplete) { done.Add(StoryScript.E_FarmArrival); return null; }
                     return Find(StoryScript.E_FarmArrival);
+                case Region.Ruin3:
+                    if (!done.Contains(StoryScript.I_Ruin3Arrival))
+                    {
+                        if (Ruin3SpellAccepted || Ruin3Restored) done.Add(StoryScript.I_Ruin3Arrival);
+                        else return Find(StoryScript.I_Ruin3Arrival);
+                    }
+                    if (Ruin3Restored && !done.Contains(StoryScript.J_Ruin3Complete)) return Find(StoryScript.J_Ruin3Complete);
+                    return null;
             }
             return null;
         }
@@ -286,10 +335,12 @@ namespace Fyp.Development.Story
 
         // ---------------------------------------------------------------- sequences
 
-        IEnumerator RunEvent(StoryEvent e)
+        IEnumerator RunEvent(StoryEvent e) => RunEvent(e, true);
+
+        IEnumerator RunEvent(StoryEvent e, bool once)
         {
             busy = true;
-            done.Add(e.id); // completed even when skipped; never replays
+            if (once) done.Add(e.id); // completed even when skipped; never replays
             Lock();
             bool cameraMoves = storyCamera != null && (e.poseDuring != null || e.lookDuring != null || e.lookAfter != null);
             if (cameraMoves) storyCamera.Take();
@@ -306,7 +357,8 @@ namespace Fyp.Development.Story
                     yield return storyCamera.LookAt(e.lookAfter, 1.7f, 9f, 0f);
                     yield return StoryCamera.Wait(1.1f);
                 }
-                yield return storyCamera.Release(skipped ? .45f : 1.1f, false);
+                if (!skipped && e.faceLookAfter && e.lookAfter != null) yield return storyCamera.ReleaseFacing(e.lookAfter.position, 1.1f);
+                else yield return storyCamera.Release(skipped ? .45f : 1.1f, false);
             }
             Unlock();
             busy = false;

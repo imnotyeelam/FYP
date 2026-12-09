@@ -86,6 +86,20 @@ namespace Fyp.Development.Story
             Restore(behindPlayer);
         }
 
+        /// <summary>Gives the camera back behind the player, turned toward <paramref name="target"/> (the player is not rotated).</summary>
+        public IEnumerator ReleaseFacing(Vector3 target, float seconds)
+        {
+            if (!HasCamera) yield break;
+            if (follow == null || player == null) { yield return Release(seconds, false); yield break; }
+            Vector3 d = target - player.position; d.y = 0f;
+            float yaw = d.sqrMagnitude > .01f ? Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg : player.eulerAngles.y;
+            follow.SetOrientation(yaw, follow.defaultPitch);
+            Vector3 toPos = follow.EvaluatePose(player.position, yaw, follow.defaultPitch, out _);
+            Quaternion toRot = Quaternion.LookRotation(player.position + Vector3.up * follow.height - toPos);
+            if (seconds > 0f) yield return Blend(toPos, toRot, savedFov, seconds);
+            Restore(false);
+        }
+
         /// <summary>Immediate hand-back (skip / abort).</summary>
         public void Restore(bool behindPlayer)
         {

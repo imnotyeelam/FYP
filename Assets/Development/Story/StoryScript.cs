@@ -22,6 +22,7 @@ namespace Fyp.Development.Story
         [Tooltip("Optional fixed camera pose held during the dialogue.")] public Transform poseDuring;
         [Tooltip("Optional point the camera turns toward (from the player's view) during the dialogue.")] public Transform lookDuring;
         [Tooltip("Optional point the camera turns and zooms toward after the last line.")] public Transform lookAfter;
+        [Tooltip("End with the gameplay camera behind the player, facing lookAfter (guides the player toward it).")] public bool faceLookAfter;
     }
 
     /// <summary>All narrative text in one place so it can be edited without touching gameplay logic.</summary>
@@ -39,6 +40,11 @@ namespace Fyp.Development.Story
         public const string F_Ruin2Complete = "F_Ruin2Complete";
         public const string G_FinalPortal = "G_FinalPortal";
         public const string H_Ending = "H_Ending";
+        // Ruin III (optional trial). The Magic Book reading is replayable; the arrival and completion play once.
+        public const string I_Ruin3Arrival = "I_Ruin3Arrival";
+        public const string I_Ruin3MagicBook = "I_Ruin3MagicBook";
+        public const string J_Ruin3Complete = "J_Ruin3Complete";
+        public const string MagicBook = "Magic Book";
 
         public static class Objectives
         {
@@ -71,6 +77,10 @@ namespace Fyp.Development.Story
             public const string ReturnSanctuary = "Return to the Central Sanctuary.";
             public const string RestorePortal = "Restore the Broken Portal.";
             public const string Explore = "Explore the Woodland freely.";
+            public const string WriteAwakeningSpell = "Write your own awakening spell.";
+            public const string RestoreLibrary = "Restore the Ancient Library.";
+            public const string ReturnTree = "Return to the Ancient Tree.";
+            public const string ReceiveBlessing = "Receive the Guardian's Blessing.";
         }
 
         public static StoryPage[] DefaultPages() => new[]
@@ -120,6 +130,17 @@ namespace Fyp.Development.Story
                 "Remember what you have learned. Even the greatest challenge can be solved through smaller steps.",
                 "Your journey does not have to end here. The Woodland will always have more secrets for those who remain curious.",
                 "Thank you, young apprentice." } },
+            new StoryEvent { id = I_Ruin3Arrival, faceLookAfter = true, lines = new[] {
+                "This library was once a sanctuary of living knowledge. But its magic has long fallen silent.",
+                "Here, you must do more than follow the spells of others.",
+                "Write a recursive spell of your own, and awaken the knowledge that sleeps within these crystals." } },
+            new StoryEvent { id = I_Ruin3MagicBook, speaker = MagicBook, lines = new[] {
+                "The crystals of this library answer only to a spell written by the one who casts it.",
+                "A true recursive spell knows when to stop, moves one step closer with every call, and does its work as each call returns.",
+                "Inscribe your spell at the Spell Console. The first crystal must wake first, and the fifth must wake last." } },
+            new StoryEvent { id = J_Ruin3Complete, lines = new[] {
+                "The library awakens once more, through a spell of your own creation.",
+                "Return to me, young apprentice, and receive the blessing you have earned." } },
         };
     }
 }

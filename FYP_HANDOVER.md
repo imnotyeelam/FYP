@@ -2319,7 +2319,7 @@ The player writes the complete `void awakenMagic(int n)` at the Recursive Spell 
 - Using the actual Developer panel button after the storybook has closed.
 - Opening during cinematics or challenges, and the widescreen and 1024x768 look in a player build.
 
-## 55. Ruin III Phase C: crystal awakening simulation (9 Dec 2026), awaiting owner approval (uncommitted)
+## 55. Ruin III Phase C: crystal awakening simulation (9 Dec 2026), approved and committed (875ab77)
 
 An accepted spell now plays its **own validated trace** on the five ritual crystals. Nothing is hard-coded: the reference solution and every accepted alternative play their actual `awakenMagic(5)` trace from `Ruin03SpellLanguage`. Ruin III stays optional; nothing here touches fragments, the Final Portal or the story.
 
@@ -2439,8 +2439,28 @@ An accepted spell now plays its **own validated trace** on the five ritual cryst
 - A true 1024x768 visual capture (the editor window is too small; the geometric and overflow checks above stand in for it).
 - A player build.
 
-## 56. Ruin II practice UI: explanation line removed (9 Dec 2026), awaiting owner approval (uncommitted)
+## 56. Ruin II practice UI: explanation line removed (9 Dec 2026), approved and committed (875ab77)
 
 - Owner request: drop the top-right explanation line (e.g. "Back in sealMagic(1) after sealMagic(0) finished."); the call stack, code highlight and question already convey it. Presentation only; no gameplay, trace, question or validation change.
 - `Ruin02PracticePanel.Present()` no longer writes `details.explanation` and keeps it inactive. Scene: `Canvas/Ruin02PracticePanel/Explanation` and `InfoBox_Explanation` inactive; right column re-spaced to the code-well top: PracticeQuestion y .81-.91, AnswerInput .71-.79, FeedbackBox .14-.68 (text .15-.67). x anchors unchanged.
 - Checked in Play Mode at 1920x1080 and 1024x768: the longest absorb prompt fits on two lines at 1024x768 without overflow. Previews: `LocalBackups/Ruin2Previews/Ruin2_Practice_NoExplanation_Wide_v2.png`, `..._1024.png`. The Ruin II guided simulation (`Ruin02SpellbookSimulation`) still shows its explanations.
+
+## 57. Ruin III narrative plan and Phase 1 storyline (9 Dec 2026), Phase 1 approved and committed
+
+### Approved plan (owner, 9 Dec 2026); implement one phase at a time
+- **Unlock (Phase 3):** Ruin III unlocks only after the main story is completed and the Final Portal restored (`FragmentProgressTracker.IsMainStoryCompleted`). Entirely optional; no fragment; the Final Portal rule stays Ruin01 AND Ruin02. The Developer Mode teleport stays available regardless of progression. The Ruin III Return Stone (`R3_MK_ReturnStone`, marker only today) must work even when the trial is incomplete.
+- **Library restoration (Phase 2):** about 10-12 separate closed books scattered/tilted before completion, each with a reserved empty shelf position. After the crystal simulation: a strong but tasteful golden wave, ritual rings illuminate, loose books rise, rotate and fly to their shelf slots, the existing floating books settle into a calm formation; cinematic compositions that clearly show the change; restored look kept for the rest of the playthrough; decorative books must not obstruct navigation. Then the J_Ruin3Complete dialogue.
+- **Ancient Tree blessing (Phase 4):** the existing Ancient Tree's foliage visibly turns from green to gold over about 3-5 s (per-instance material copies or property blocks on that tree only, never shared forest materials), with golden particles and a short cinematic; stays gold for the playthrough and resets for a new playthrough. A separate completion panel (not the main-adventure panel, no fragment change): "Blessing of the Ancient Tree" / "Master of Recursive Magic" / "You no longer follow the spell. You create it." / "Optional Challenge Completed" / button "Continue Exploring".
+- No audio or backend work in these phases.
+
+### Phase 1 implemented: entry storyline, Magic Book guidance, optional objectives
+- `StoryDirector`: new `Region.Ruin3` (z < -750; previously Unknown). Read-only refs `ruin3Console`, `ruin3Simulation`. `SafeToPresent` also waits while the Spell Console is open or the simulation plays. Narrative-only: nothing is granted or gated.
+- Events (text in `StoryScript`, speaker Ancient Tree; typewriter, Space reveals then continues; no skip, no auto-advance, no counters):
+  - `I_Ruin3Arrival` (once): the three owner-approved lines. The camera turns toward the ritual platform during the lines, then to the Magic Book, and hands back behind the player facing the book (new `StoryEvent.faceLookAfter` + `StoryCamera.ReleaseFacing`; the player is not rotated). Marked done silently if the spell was already accepted.
+  - `I_Ruin3MagicBook` (replayable, speaker "Magic Book"): three lines of guidance without the solution. Fixed camera `Story/CinematicAnchors/Ruin3_MagicBookView` (the follow camera at the lectern sits in the path-side tree).
+  - `J_Ruin3Complete` (once): the two owner-approved completion lines, camera turned toward the crystals. Trigger: `Ruin3Restored`, currently the completed crystal simulation. **Phase 2 extends `Ruin3Restored`** to the finished library restoration so the dialogue follows it.
+- New `Story/Ruin03MagicBook.cs` on `R3_MK_MagicBook` (shared E target, range 2.8, hint "Press [E] to read the Magic Book"; `InteractionHintManager.interactionTargets` now 19).
+- Objectives in Ruin III: Inspect the Magic Book -> Write your own awakening spell (after reading the book **or** using the console, so the book never gates) -> Restore the Ancient Library (spell accepted, awakening not finished) -> Return to the Ancient Tree. Hub, only after the main story is complete and J_Ruin3Complete played: Return to the Ancient Tree, then Receive the Guardian's Blessing inside the sanctuary (stays until Phase 4 adds the blessing), then Explore the Woodland freely. Before main-story completion, main-story objectives always take precedence outside Ruin III.
+- Installer: `Tools/FYP/Ruin III/Install Storyline (Phase 1)` (`Story/Editor/Ruin03StoryInstaller.cs`), idempotent; adds/refreshes only the three Ruin III events.
+- Verified in Play Mode (dev teleport, 0 fragments): arrival plays once with the approved text and returns control (movement, follow camera, locked cursor), no replay on re-entry; E on the book through the shared dispatcher plays the reading, replayable, objective advances; accepted cast -> "Restore the Ancient Library" during playback with no story interruption -> completion dialogue after the simulation releases control -> "Return to the Ancient Tree"; hub objectives checked with main-story completion simulated in Play Mode only. Longest book line fits at 1024x768 (2 lines). Validator 52/52. Previews: `LocalBackups/Ruin3Previews/Ruin3_Story_*.png`.
+- Test note: simulated Space/E in Play Mode needs a temporary runtime `InputSettings` (IgnoreFocus / AllDeviceInputAlwaysGoesToGameView); restore the original before leaving Play Mode.
