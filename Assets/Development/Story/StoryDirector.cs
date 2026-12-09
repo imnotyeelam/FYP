@@ -170,6 +170,8 @@ namespace Fyp.Development.Story
                 // Optional Ruin III follow-up only after the main adventure; it never replaces main-story objectives.
                 if (Ruin3Restored && done.Contains(StoryScript.J_Ruin3Complete))
                     return region == Region.Hub && InSanctuary ? StoryScript.Objectives.ReceiveBlessing : StoryScript.Objectives.ReturnTree;
+                // Not yet restored (never visited, or left before solving): a gentle pointer back, never a gate.
+                if (!Ruin3Restored) return StoryScript.Objectives.VisitRuin3;
                 return StoryScript.Objectives.Explore;
             }
             bool r1 = Has(FragmentProgressTracker.Ruin01), r2 = Has(FragmentProgressTracker.Ruin02);

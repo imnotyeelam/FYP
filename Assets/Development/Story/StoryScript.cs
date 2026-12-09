@@ -77,6 +77,7 @@ namespace Fyp.Development.Story
             public const string ReturnSanctuary = "Return to the Central Sanctuary.";
             public const string RestorePortal = "Restore the Broken Portal.";
             public const string Explore = "Explore the Woodland freely.";
+            public const string VisitRuin3 = "Optional: Visit Ruin III.";
             public const string WriteAwakeningSpell = "Write your own awakening spell.";
             public const string RestoreLibrary = "Restore the Ancient Library.";
             public const string ReturnTree = "Return to the Ancient Tree.";
