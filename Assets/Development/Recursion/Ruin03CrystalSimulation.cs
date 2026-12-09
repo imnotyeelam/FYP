@@ -20,6 +20,8 @@ namespace Fyp.Development.Recursion
         public Transform simulationCamera;
         public Transform platformCentre;
         public MagicMomentEffects effects;
+        [Tooltip("Phase 2: Library Restoration cinematic played after a completed awakening, before control returns (once per playthrough).")]
+        public Ruin03LibraryRestoration restoration;
 
         [Header("Player")]
         public Transform player;
@@ -165,7 +167,18 @@ namespace Fyp.Development.Recursion
                 Stop(); yield break;
             }
             Complete();
+            yield return Closing();
+        }
+
+        /// <summary>After a completed awakening: hold, the Library Restoration cinematic (first time only), then hand back.</summary>
+        IEnumerator Closing()
+        {
             yield return Wait(completionHold);
+            if (Completed && restoration != null && restoration.CanPlay)
+            {
+                if (overlay != null) overlay.SetActive(false);
+                yield return restoration.Play();
+            }
             yield return Blend(camPos, camRot, camFov, cameraOut);
             routine = null;
             ReleaseControl(false);
@@ -333,6 +346,8 @@ namespace Fyp.Development.Recursion
 
         void ReleaseControl(bool snapCamera)
         {
+            // A completed awakening always leaves the library restored, even when its cinematic was skipped or cut short.
+            if (Completed && restoration != null) restoration.CompleteImmediately();
             IsPlaying = false; Paused = false;
             if (overlay != null) overlay.SetActive(false);
             if (cam != null && snapCamera) { cam.transform.SetPositionAndRotation(camPos, camRot); }
@@ -366,7 +381,7 @@ namespace Fyp.Development.Recursion
             var kb = Keyboard.current; if (kb == null) return;
             if (kb.escapeKey.wasPressedThisFrame)
             {
-                // During the closing hold, Esc only skips the wait (completion already happened); otherwise it stops.
+                // After completion, Esc skips the hold / restoration cinematic (the library lands restored); otherwise it stops.
                 if (Playback != null && Playback.Phase == SimulationPhase.Complete) { if (routine != null) StopCoroutine(routine); routine = null; ReleaseControl(true); }
                 else Stop();
                 return;
@@ -375,17 +390,18 @@ namespace Fyp.Development.Recursion
         }
 
 #if UNITY_EDITOR
-        /// <summary>Editor test helper: applies every remaining trace event instantly (same playback model), completes,
-        /// and restores control. Returns false if not playing.</summary>
+        /// <summary>Editor test helper: applies every remaining trace event instantly (same playback model), completes, then plays
+        /// the closing hold and Library Restoration before restoring control. Returns false if not playing.</summary>
         public bool DeveloperFastForward()
         {
             if (!IsPlaying) return false;
             if (routine != null) StopCoroutine(routine);
             routine = null;
             while (!Playback.Finished) { var e = Playback.Step(); Present(e); if (e.Kind == SpellTraceKind.Awaken) SetGlow(e.Crystal - 1, 1f); }
-            if (Playback.Consistent) Complete();
-            ReleaseControl(true);
-            return Playback.Consistent;
+            if (!Playback.Consistent) { ReleaseControl(true); return false; }
+            Complete();
+            routine = StartCoroutine(Closing());   // still plays the hold and the Library Restoration cinematic
+            return true;
         }
 
         /// <summary>Editor preview helper: jumps the camera to the simulation view and applies the first `events` events,
@@ -405,7 +421,7 @@ namespace Fyp.Development.Recursion
         IEnumerator ResumeFromSeek()
         {
             while (!Playback.Finished) { var e = Playback.Step(); Present(e); if (e.Kind == SpellTraceKind.Awaken) { Burst(e.Crystal - 1); SetGlow(e.Crystal - 1, 1f); } yield return Wait(Duration(e)); }
-            Complete(); yield return Wait(completionHold); yield return Blend(camPos, camRot, camFov, cameraOut); routine = null; ReleaseControl(false);
+            Complete(); yield return Closing();
         }
 #endif
     }

@@ -2464,3 +2464,29 @@ An accepted spell now plays its **own validated trace** on the five ritual cryst
 - Installer: `Tools/FYP/Ruin III/Install Storyline (Phase 1)` (`Story/Editor/Ruin03StoryInstaller.cs`), idempotent; adds/refreshes only the three Ruin III events.
 - Verified in Play Mode (dev teleport, 0 fragments): arrival plays once with the approved text and returns control (movement, follow camera, locked cursor), no replay on re-entry; E on the book through the shared dispatcher plays the reading, replayable, objective advances; accepted cast -> "Restore the Ancient Library" during playback with no story interruption -> completion dialogue after the simulation releases control -> "Return to the Ancient Tree"; hub objectives checked with main-story completion simulated in Play Mode only. Longest book line fits at 1024x768 (2 lines). Validator 52/52. Previews: `LocalBackups/Ruin3Previews/Ruin3_Story_*.png`.
 - Test note: simulated Space/E in Play Mode needs a temporary runtime `InputSettings` (IgnoreFocus / AllDeviceInputAlwaysGoesToGameView); restore the original before leaving Play Mode.
+
+## 58. Ruin III Phase 2: Library Restoration cinematic (9 Dec 2026), approved and committed
+
+### What it does
+- Before completion: 12 closed loose books (`Region_Ruin03/R3_LibraryRestoration/LooseBooks`, primitive cubes, no colliders, never obstruct navigation) lie on the benches, the platform rim and both sides of the entrance path; two are stacked. Each has a reserved slot in a real gap of a vendor bookshelf (`BookSlots`; Tall_B x2 east/west, Low_B west, Mid_B x2 north).
+- After an accepted spell completes the crystal awakening (`Ruin03CrystalSimulation.Closing`, after `completionHold`): the simulation overlay hides and `Ruin03LibraryRestoration.Play()` runs a 17 s unscaled timeline: golden double wave (flat additive rings expanding to 22 m + light flash + particle bursts + `WorldMagicVisualController.Surge`), ritual rings then rune elements glow gold (per-renderer material copies, shared materials untouched), books lift with dust, tumble in an orbit above the platform (enlarged x1.5 while airborne so they read in wide shots), fly in two waves with golden trails to their slots, approaching from the shelf front, with arrival sparkle and pop; the 8 existing floating `R3_Book_Open_*` arc into an enlarged (x1.7) ring 4.6 m around a pivot 5.2 m above the platform. Eight camera shots (`Shots/Shot1..8`), all inside the entrance gate: wave overview, swirl from the west, the north shelves receiving books, formation, restored overview. Then the camera blends back and control is released.
+- The `J_Ruin3Complete` dialogue starts only afterwards: `StoryDirector.Ruin3Restored` now reads `ruin3Restoration.Restored`, and `Ruin3Busy` includes `ruin3Restoration.IsPlaying`.
+- Restored state persists for the playthrough (books in slots, floating books handed back to `AmbientMotionGroup` at 2.5 deg sway under the slowly turning `FormationPivot`, rings/runes stay lit). Once only: `CanPlay` is false after `Restored`; replaying the spell replays the crystals only.
+- Skip: Esc during the completion hold or the cinematic stops it and lands the library restored (`ReleaseControl` -> `CompleteImmediately()`), then the dialogue follows.
+- New playthrough: a fresh scene load starts dormant (no persistence). `ResetToDormant()` is the hook for a future Main Menu (books back to scatter, floating books to their original parents/poses/scale and 9 deg ambient sway, glow copies released, `Restored=false`); `StoryDirector.BeginNewPlaythrough` does **not** call it (narrative-only rule). The crystal simulation's `Completed` is separate.
+- `DeveloperFastForward` (Editor only) now completes the trace instantly but still runs the hold, the restoration and the closing blend (previously it released control at once).
+
+### Files
+- New `Recursion/Ruin03LibraryRestoration.cs` (timeline, pure time-based `Apply(t)`, Editor-only `DeveloperPreview(t)` for framing; end with `ResetToDormant()`).
+- New `Recursion/Editor/Ruin03LibraryRestorationInstaller.cs`: `Tools/FYP/Ruin III/Install Library Restoration (Phase 2)`; refuses in Play Mode, on a dirty scene or another scene; rebuilds `R3_LibraryRestoration`, wires `Ruin03CrystalSimulation.restoration` and `StoryDirector.ruin3Restoration`, saves.
+- New `Recursion/Materials/M_R3_RestorationGlow.mat` + `T_R3_SoftBand.png` (URP Particles/Unlit, additive, two-sided; created by the installer if missing). The vendor Trail21cg material rendered nothing on flat LineRenderers.
+- Modified `Ruin03CrystalSimulation.cs` (`restoration` field, `Closing()`), `Story/StoryDirector.cs` (`ruin3Restoration`), production scene.
+
+### Verified (Play Mode, dev teleport, real Spell Console cast + DeveloperFastForward of the crystal trace)
+- Clean Play restart: no ArgumentNullException (the two earlier "dest" errors came from a recompile during Play), 0 errors/warnings all session.
+- Scatter visible from the entrance path; wave, gold rings, swirl and shelf arrivals checked with `DeveloperPreview` frames and during the real run; all 12 books end exactly in their slots (0 error); floating books 8/8 back in the ambient driver.
+- Dialogue starts only after `Restored`; Space reveal/continue unchanged; movement, follow camera and locked cursor restored.
+- Replay cast: no second restoration or dialogue. Hub and back: restored state kept. `ResetToDormant`: scatter, ambient sway 9, original shared materials, no trails/effects left. Esc during the cinematic: lands restored, dialogue follows.
+- 1024x768 restored view with dialogue fits. Validator 52/52. Scene not dirty after Play.
+- Previews: `LocalBackups/Ruin3Previews/Ruin3_Library_{Dormant,Wave,BooksReturning}_Wide.png`, `Ruin3_Library_Restored_1024.png`.
+- Not tested: a full un-fast-forwarded crystal playback directly into the restoration (same `Closing()` path), a player build.

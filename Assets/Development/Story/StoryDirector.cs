@@ -54,6 +54,8 @@ namespace Fyp.Development.Story
         [Tooltip("Ruin III optional trial (read only). The Magic Book reading is presented through this director.")]
         public Ruin03SpellConsole ruin3Console;
         public Ruin03CrystalSimulation ruin3Simulation;
+        [Tooltip("Ruin III Library Restoration (Phase 2). The completion dialogue waits until it has finished.")]
+        public Ruin03LibraryRestoration ruin3Restoration;
 
         readonly HashSet<string> done = new HashSet<string>();
         bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed, ruin3BookRead;
@@ -112,11 +114,11 @@ namespace Fyp.Development.Story
         bool PortalStarted => finalPortal != null && (finalPortal.IsBusy || finalPortal.HasCompleted ||
                               (finalPortal.restoration != null && finalPortal.restoration.HasStartedRestoration));
         bool StoryComplete => progress != null && progress.IsMainStoryCompleted;
-        // Ruin III (optional): an accepted spell, then the completed awakening. The Library Restoration sequence
-        // (future phase) will extend Ruin3Restored; until then the completed crystal simulation is the restoration.
+        // Ruin III (optional): an accepted spell, then the completed awakening and its Library Restoration.
         bool Ruin3SpellAccepted => ruin3Console != null && ruin3Console.Solved;
-        bool Ruin3Restored => ruin3Simulation != null && ruin3Simulation.Completed;
-        bool Ruin3Busy => (ruin3Console != null && ruin3Console.IsOpen) || (ruin3Simulation != null && ruin3Simulation.IsPlaying);
+        bool Ruin3Restored => ruin3Restoration != null ? ruin3Restoration.Restored : ruin3Simulation != null && ruin3Simulation.Completed;
+        bool Ruin3Busy => (ruin3Console != null && ruin3Console.IsOpen) || (ruin3Simulation != null && ruin3Simulation.IsPlaying) ||
+                          (ruin3Restoration != null && ruin3Restoration.IsPlaying);
 
         static Region RegionOf(Vector3 p)
         {
