@@ -17,6 +17,9 @@ namespace Fyp.Development.Recursion
         public UnityEngine.UI.Button unlockJumpButton;
         [UnityEngine.Serialization.FormerlySerializedAs("resetJumpButton")]
         public UnityEngine.UI.Button farmButton;
+        [Tooltip("Ruin III (optional Guardian's Trial) arrival; Editor-only test shortcut.")]
+        public UnityEngine.UI.Button ruin03Button;
+        public Transform ruin03ArrivalSpawn;
         public UnityEngine.UI.Button closeButton;
         public Transform player;
         public PlayerMovement playerMovement;
@@ -70,6 +73,7 @@ namespace Fyp.Development.Recursion
             ruin02Button.onClick.AddListener(TeleportToRuin02Entry);
             unlockJumpButton.onClick.AddListener(UnlockRuin01JumpForTesting);
             farmButton.onClick.AddListener(TeleportToMagicalFarm);
+            if (ruin03Button != null) ruin03Button.onClick.AddListener(TeleportToRuin03);
             closeButton.onClick.AddListener(Close);
             // Optional Final Portal testing section (older scenes without it keep working).
             if (grantCallingButton != null) grantCallingButton.onClick.AddListener(GrantCallingFragment);
@@ -130,6 +134,7 @@ namespace Fyp.Development.Recursion
         public void TeleportToRuin01JumpStart() => Teleport(ruin01JumpStart, "Ruin 1 JumpStartPoint");
         public void TeleportToRuin02Entry() => Teleport(ruin02EntrySpawn, "Ruin 2 EntrySpawn");
         public void TeleportToMagicalFarm() => Teleport(farmEntrySpawn, "Magical Farm");
+        public void TeleportToRuin03() => Teleport(ruin03ArrivalSpawn, "Ruin III. Walk to the Spell Console and press E");
         public void TeleportToFinalPortal() => Teleport(finalPortalSpawn, "the Final Portal. Walk forward and press E");
 
         public void GrantCallingFragment() => GrantFragments(true, false);

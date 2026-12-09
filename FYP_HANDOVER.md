@@ -2053,7 +2053,7 @@ Checkpoint (the only one): `LocalBackups/Storyline_e197d09/CozyWoodland_Producti
   5. **Release preparation:** player build and resolution tests.
 - **Not started.** Wait for the owner before beginning the next phase.
 
-## 50. Visual Polish V1: dynamic world atmosphere (9 Dec 2026), awaiting owner visual approval (uncommitted)
+## 50. Visual Polish V1: dynamic world atmosphere (9 Dec 2026), approved and committed (0b83951)
 
 - **Existing setup:**
   - `CWP_Production/Lighting/CWP_PostProcess_Volume`: global, priority 0, profile `CWP_Production_Volume.asset` (Neutral tonemapping, Color Adjustments exposure +0.05 / contrast 10 / saturation +4, Bloom 0.3, Vignette 0.14).
@@ -2092,7 +2092,7 @@ Checkpoint (the only one): `LocalBackups/Storyline_e197d09/CozyWoodland_Producti
   - Ruin I, Ruin II and farm interiors (the same global grade applies everywhere).
   - 1024x768 and widescreen; a standalone build.
 
-## 51. Visual Polish V2: ambient environment animation (9 Dec 2026), awaiting owner approval (uncommitted)
+## 51. Visual Polish V2: ambient environment animation (9 Dec 2026), approved and committed (7d7fa2b)
 
 V1 was committed as `0b83951`. Its four presets are unchanged. V2 is presentation-only and Play-Mode-only: nothing reads or writes progression, and every effect restores its baseline on disable.
 
@@ -2118,7 +2118,7 @@ V1 was committed as `0b83951`. Its four presets are unchanged. V2 is presentatio
   - Jump route readability with the moving R1_MagicLeap crystals.
   - Frame time in a standalone build. Static batching was removed for 83 small objects.
 
-## 52. Visual Polish V3: final magical effects (9 Dec 2026), awaiting owner approval (uncommitted)
+## 52. Visual Polish V3: final magical effects (9 Dec 2026), approved and committed (1c4c887)
 
 V2 was committed as `7d7fa2b`. V1 presets and V2 ambience are unchanged. Everything here is presentation-only: it listens to existing events and never grants, gates or alters progression, mechanics, ranges or physics.
 
@@ -2155,7 +2155,7 @@ V2 was committed as `7d7fa2b`. V1 presets and V2 ambience are unchanged. Everyth
   - Farm row and complete sparkles vs. the console camera.
   - Bloom comfort at 1024x768/widescreen; a standalone build.
 
-## 53. Ruin III Phase A: environment, "The Guardian's Trial" (9 Dec 2026), awaiting owner approval (uncommitted)
+## 53. Ruin III Phase A: environment, "The Guardian's Trial" (9 Dec 2026), approved and committed (f6d0c29)
 
 V3 was committed as `1c4c887`. The layout blockout `E:\FYP_Environment\Blender\Ruin03_Layout_A.blend` was approved, and its preview is in `LocalBackups/Ruin3Previews/Ruin3_LayoutA_TopView.png`. **Environment only:** there is no gameplay, teleport, interaction, simulation, story, reward or audio. Existing regions and main-story mechanics are unchanged.
 
@@ -2200,3 +2200,121 @@ V3 was committed as `1c4c887`. The layout blockout `E:\FYP_Environment\Blender\R
   - Hub ↔ Ruin III teleport and Return Stone wiring.
   - Magic Book and console interactions, simulation and crystal states, camera, story, reward.
   - A manual walk-through, which has not been run in Play Mode.
+
+## 54. Ruin III Phase B: independent recursive programming challenge (9 Dec 2026), awaiting owner approval (uncommitted)
+
+The player writes the complete `void awakenMagic(int n)` at the Recursive Spell Console. Correctness is entirely local. There is still no crystal simulation, reward, Golden Tree, ending or audio. Ruin III stays optional: the console never touches fragments, `FragmentProgressTracker`, the Final Portal (Ruin01 AND Ruin02) or story state.
+
+**Files**
+
+- `Assets/Development/Recursion/Ruin03SpellLanguage.cs` is a pure model (no Unity, no AI): lexer, recursive-descent parser and tree-walking interpreter.
+- `Ruin03SpellConsole.cs` is the console controller and implements `ISharedInteractionTarget`.
+- `Editor/Ruin03SpellValidatorTests.cs` holds 42 targeted checks: `Tools/FYP/Ruin III/Run Spell Validator Tests`.
+- `Editor/Ruin03SpellConsoleInstaller.cs` builds and wires the scene: `Tools/FYP/Ruin III/Install Spell Console (Phase B)`. It runs in Edit Mode only, refuses a dirty scene, is idempotent (rebuilds its own panel) and saves the scene.
+- `RuinDeveloperPanel.cs` gains the `ruin03Button` / `ruin03ArrivalSpawn` fields and `TeleportToRuin03()`.
+
+**Supported subset**
+
+- Exactly one function, `void awakenMagic(int <any name>)`.
+- Statements: blocks, `if (...) stmt [else stmt]` with optional braces, `return;`, `;`, and the calls `awakenMagic(expr);` and `awakenCrystal(expr);`.
+- Expressions: integer literals and the parameter; `+ - * / %`; comparisons `== != < <= > >=`; `&& || !`; brackets; integer truthiness (`if (!n)`).
+- `//` and `/* */` comments are allowed, and formatting is free.
+- Rejected, each with a guiding message:
+  - loops, `goto`/`switch`/`break`;
+  - extra variables, assignment, `++`/`--`;
+  - other calls, wrong-case names, `#include`, strings;
+  - a single `=` inside a condition;
+  - a stray `;` straight after `if (...)`;
+  - a second function.
+
+**Validation**
+
+- The spell runs for n = 0, 1, 2, 3, 4, 5 and a hidden n = 7, which defeats sequences hard-coded up to 5.
+- Required: exactly crystals 1..n in ascending order; at least one call per level; every awakening after that frame's recursive call has returned; nothing awakened at the base case.
+- A failing spell that passes a fixed number to `awakenCrystal` is reported as hard-coded. A fixed number is accepted when the spell is otherwise correct (for example an extra `n == 1` base case).
+- Limits: input of 4000 characters; parser nesting of 48; recursion depth of 40; 5000 operations; 64 awakenings. The limit cases finish in about 1 ms and never block Unity.
+- Verdicts: Correct, Empty, TooLong, SyntaxError (with line numbers), WrongSignature, LoopNotAllowed, UnsupportedFeature, HardCoded, NoRecursion, InfiniteRecursion (same argument / growing argument / unreachable base case), MissingBaseCase, DescendingOrder, AwakenBeforeReturn, WrongOrder, BaseCaseAwakens, WrongCrystals, TooManyOperations, RuntimeError.
+- Messages guide without revealing the answer.
+
+**Phase C hook**
+
+- `LastResult.Trace` is a list of `SpellTraceEvent` (Call / BaseCase / Awaken / Return, with n, depth and crystal) for n = 5 when correct, or for the failing run otherwise.
+- The `SpellCast` event fires after every cast. `Solved` and `Attempts` are session-only.
+
+**Scene (`CozyWoodland_Production.unity`, saved in Edit Mode)**
+
+- `Ruin03SpellConsole` plus a `ChallengeAIFeedback` sit on `Region_Ruin03/Markers_GameplayMigration/R3_MK_SpellConsole`. This marker is used because the visible prop's root is the imported model `R3_SpellConsole.R3`.
+- Range is 3 m; `ConsoleStand` is 1.95 m from the console.
+- The console is registered in `InteractionHintManager.interactionTargets` (18) and the panel in `modalPanels` (15).
+- `Canvas/Ruin03SpellConsolePanel` reuses the farm design language:
+  - `Popup_paper_bg` parchment;
+  - Vanilla Caramel and Cascadia Mono fonts;
+  - dark `Background` wells;
+  - a feedback box with an accent bar and information icon;
+  - a Magic Tutor hint box;
+  - `UI_ButtonMoss` Cast Spell, and `UI_ButtonPaper` Clear and Close [ESC].
+- The panel is laid out in two columns:
+  - left: task, signature well and helper documentation, expected behaviour and requirements;
+  - right: a multiline TMP code editor with scrollbar, a line/column/length status line, feedback, hint and buttons.
+- Keys: Tab inserts four spaces, Ctrl+Enter casts, Esc closes and keeps the draft.
+- Opening saves and restores movement, camera follow, cursor and `allowCursorLock` (verified in Play Mode).
+- Developer panel: `TeleportFarmButton` is split, with "Ruin III (optional)" teleporting to `R3_MK_PlayerArrival` (Editor-only, grants nothing).
+- Previews: `LocalBackups/Ruin3Previews/Ruin3_SpellConsole_Wide.png` and `Ruin3_SpellConsole_1024x768.png`.
+
+**UI refinement (same day)**
+
+- The left column is now four parchment cards, each with a gold accent and a heading:
+  - **Your Task:** one concise sentence.
+  - **Function to Write / Available Helper:** separate dark Cascadia Mono signature boxes, plus "Awakens crystal k. Call it, do not rewrite it."
+  - **Expected Behaviour:** three separated rows, each a bold mono call, an arrow and the result.
+  - **Requirements:** five short lines.
+- Text constants live in `Ruin03SpellConsole`: `TaskLine`, `Signature`, `HelperSignature`, `HelperDoc`, `Examples`, `Requirements`, `KeysHint`. The installer builds the cards from them.
+- The serialized field `helperSignatureText` was added.
+- Keyboard shortcuts moved to a subtle footer under the editor buttons. Editor font raised to 22, and left-column fonts raised to 21-24.
+- No crystal icons: the only existing crystal art is a blue basket illustration, unsuitable for a dormant/awakened tint.
+- **Status bug fixed:**
+  - The old status line showed "Trial complete" for any later cast once the trial had been solved, even a rejected one.
+  - It now reports the latest cast separately ("Last cast: accepted" in green or "rejected" in red), plus attempts.
+  - After an earlier solve it adds "Trial already completed".
+- `onFocusSelectAll = false` is confirmed. The earlier all-selected preview predates that fix.
+- Rebuilding the panel now reuses the same `modalPanels` slot, so no missing references are left behind.
+- Verified:
+  - 42/42 validator checks still pass.
+  - At 1024x768 (canvas scale 0.616) no text overflows; the smallest text is 11.1 px.
+  - The scene is saved and clean after Play Mode.
+- Preview: `LocalBackups/Ruin3Previews/Ruin3_SpellConsole_Wide_v2.png`.
+
+**Magic Tutor**
+
+- Prepared but off: `useMagicTutor = false`, so no live POSTs, and the backend, authentication and quota are unchanged.
+- When enabled it sends the existing `ChallengeFeedbackRequest` with `challengeId` Ruin03GuardianTrial: error category, failing n, the first trace lines and the local hint. The reference goes as `protectedAnswer`, so replies that leak it are withheld.
+- Late replies are dropped after a new cast, a solve or Close. The local hint always shows first.
+- Enabling it needs backend support for this `challengeId` and owner approval.
+
+**Checks run**
+
+- Compiles with no new errors or warnings.
+- 42/42 validator checks:
+  - 11 correct alternatives;
+  - wrong order;
+  - missing or unreachable base case, same or growing argument;
+  - base case that awakens a crystal, off-by-one;
+  - hard-coded sequences, with and without dummy recursion;
+  - for/while loops;
+  - empty input, missing `;`, unclosed brace, `=` in a condition, wrong name or case, `--n`, extra variable, `#include`, stray `;`;
+  - limits (nesting, length, depth, fan-out, time);
+  - the n = 5 trace shape: calls 5..0, one base case, six returns, awaken 1..5 after the base case.
+- Play Mode, driven directly because the unfocused editor pauses frames:
+  - console in range with the correct hint;
+  - Open disables movement and camera and unlocks the cursor;
+  - pre-order spell gives DescendingOrder plus the local hint;
+  - reference spell gives Correct, 18 trace events, awakened 1..5;
+  - Close restores everything, and the hint changes to "review".
+- After Play Mode the scene was byte-identical to the saved file. `MagicWorld_Development.unity` is unmodified.
+
+**Not run (manual)**
+
+- Real keyboard typing and editing feel: Tab, Ctrl+Enter, scrolling a long draft, caret visibility.
+- Pressing E, Space or Tab while typing, to confirm there is no movement, interaction or developer panel.
+- Using the actual Developer panel button after the storybook has closed.
+- Opening during cinematics or challenges, and the widescreen and 1024x768 look in a player build.

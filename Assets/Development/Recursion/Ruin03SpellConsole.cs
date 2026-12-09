@@ -1,0 +1,235 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace Fyp.Development.Recursion
+{
+    /// <summary>Ruin III "The Guardian's Trial": the Recursive Spell Console. The player writes the complete awakenMagic function;
+    /// validation is local (Ruin03SpellLanguage: restricted parser + interpreter, never native execution). Optional challenge:
+    /// it never touches fragments or main-story progression. Phase B: no crystal simulation; a correct spell stores its trace
+    /// (LastResult.Trace) and raises SpellCast for Phase C.</summary>
+    public sealed class Ruin03SpellConsole : MonoBehaviour, ISharedInteractionTarget
+    {
+        [Header("Player")]
+        public Transform player;
+        public PlayerMovement movement;
+        [Tooltip("Gameplay follow camera behaviour (disabled while the console is open so the mouse does not turn the view).")]
+        public MonoBehaviour cameraFollow;
+
+        [Header("UI")]
+        public GameObject panel;
+        public TMP_Text title, taskText, signatureText, helperText, statusText, feedbackText, tutorText;
+        public TMP_Text helperSignatureText;
+        public TMP_InputField codeInput;
+        public Image feedbackBox, feedbackAccent;
+        public Button castButton, clearButton, closeButton;
+
+        [Header("Magic Tutor (prepared, off by default)")]
+        [Tooltip("Established AI hint pipeline. Correctness is always local; the tutor only phrases a hint.")]
+        public ChallengeAIFeedback aiFeedback;
+        [Tooltip("Phase B: the backend, participant authentication and quota are unchanged, so live tutor requests stay off.")]
+        public bool useMagicTutor;
+
+        [Header("Interaction")]
+        [Min(1f)] public float interactionRange = 3f;
+
+        public bool IsOpen { get; private set; }
+        public bool Solved { get; private set; }
+        public int Attempts { get; private set; }
+        public SpellResult LastResult { get; private set; }
+        /// <summary>Raised after every cast (correct or not). Phase C plays the crystal simulation from result.Trace.</summary>
+        public event Action<SpellResult> SpellCast;
+
+        bool moveBefore, cameraBefore, allowBefore, visibleBefore;
+        CursorLockMode lockBefore;
+
+        public const string Title = "The Guardian's Trial - Awaken the Ancient Crystals";
+        public const string TaskLine = "Write a recursive function to awaken crystals from 1 to n in ascending order.";
+        public const string Signature = "void awakenMagic(int n)";
+        public const string HelperSignature = "void awakenCrystal(int k)";
+        public const string HelperDoc = "Awakens crystal k. Call it, do not rewrite it.";
+        public static readonly string[,] Examples = { { "awakenMagic(0)", "No crystals awakened" }, { "awakenMagic(3)", "1, 2, 3" }, { "awakenMagic(5)", "1, 2, 3, 4, 5" } };
+        public static readonly string[] Requirements = { "Use recursion.", "Include a base case.", "Awaken crystals during the return phase.", "No loops or extra variables.", "No additional functions." };
+        public const string KeysHint = "Tab indent  |  Ctrl+Enter cast  |  Esc close";
+        const string Placeholder = "// Write the complete awakenMagic function here.";
+        // Development reference only: given to the AI pipeline as protectedAnswer so replies that leak it are withheld. Never shown.
+        const string ProtectedReference = "void awakenMagic(int n) { if (n == 0) { return; } awakenMagic(n - 1); awakenCrystal(n); }";
+
+        // ------------------------------------------------------------------ shared E interaction
+        public bool UsesSharedInteraction => true;
+        public Transform InteractionOrigin => transform;
+        public float SharedInteractionRange => interactionRange;
+        public bool CanSharedInteract => isActiveAndEnabled && !IsOpen && player != null && movement != null && movement.enabled && CursorManager.allowCursorLock;
+        public string SharedHint => Solved ? "Press [E] to review your spell at the Recursive Spell Console" : "Press [E] to use the Recursive Spell Console";
+        public void InteractFromShared() { if (CanSharedInteract) Open(); }
+
+        void Start()
+        {
+            if (panel != null) panel.SetActive(false);
+            if (castButton != null) castButton.onClick.AddListener(Cast);
+            if (clearButton != null) clearButton.onClick.AddListener(ClearCode);
+            if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (codeInput != null)
+            {
+                codeInput.lineType = TMP_InputField.LineType.MultiLineNewline;
+                codeInput.characterLimit = Ruin03SpellLanguage.MaxSourceLength;
+                codeInput.onValidateInput += BlockTabCharacter;
+                codeInput.restoreOriginalTextOnEscape = false;   // Esc closes the console; the draft is kept for the session
+                codeInput.onFocusSelectAll = false;                // reopening keeps the caret instead of selecting the whole draft
+                if (codeInput.placeholder is TMP_Text ph) ph.text = Placeholder;
+            }
+            if (title != null) title.text = Title;
+            if (taskText != null) taskText.text = TaskLine;
+            if (signatureText != null) signatureText.text = Signature;
+            if (helperSignatureText != null) helperSignatureText.text = HelperSignature;
+            if (helperText != null) helperText.text = HelperDoc;
+        }
+
+        // Tab is handled in Update (four spaces); the raw tab character is dropped.
+        char BlockTabCharacter(string text, int index, char added) => added == '\t' ? '\0' : added;
+
+        // ------------------------------------------------------------------ open / close (modal, cursor and control restore)
+        public void Open()
+        {
+            if (IsOpen || panel == null) return;
+            IsOpen = true;
+            moveBefore = movement != null && movement.enabled;
+            cameraBefore = cameraFollow != null && cameraFollow.enabled;
+            allowBefore = CursorManager.allowCursorLock;
+            visibleBefore = Cursor.visible; lockBefore = Cursor.lockState;
+            if (movement != null) movement.enabled = false;
+            if (cameraFollow != null) cameraFollow.enabled = false;
+            if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
+            else { CursorManager.allowCursorLock = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+            panel.SetActive(true);
+            if (LastResult == null) Present(Solved ? "" : "Write your spell, then press Cast Spell.", Kind.Info);
+            RefreshStatus();
+            codeInput?.ActivateInputField();
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            if (aiFeedback != null) aiFeedback.Cancel();
+            IsOpen = false;
+            if (panel != null) panel.SetActive(false);
+            if (movement != null) movement.enabled = moveBefore;
+            if (cameraFollow != null) cameraFollow.enabled = cameraBefore;
+            if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(false);
+            CursorManager.allowCursorLock = allowBefore;
+            Cursor.visible = visibleBefore; Cursor.lockState = lockBefore;
+        }
+
+        void OnDisable() { if (IsOpen) Close(); }
+        void OnDestroy()
+        {
+            if (castButton != null) castButton.onClick.RemoveListener(Cast);
+            if (clearButton != null) clearButton.onClick.RemoveListener(ClearCode);
+            if (closeButton != null) closeButton.onClick.RemoveListener(Close);
+            if (codeInput != null) codeInput.onValidateInput -= BlockTabCharacter;
+        }
+
+        void Update()
+        {
+            if (!IsOpen) return;
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.escapeKey.wasPressedThisFrame) { Close(); return; }
+                bool focused = codeInput != null && codeInput.isFocused;
+                if (focused && kb.tabKey.wasPressedThisFrame) InsertAtCaret("    ");
+                if ((kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed) && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) Cast();
+            }
+            RefreshStatus();
+        }
+
+        void InsertAtCaret(string s)
+        {
+            int a = Mathf.Min(codeInput.stringPosition, codeInput.selectionStringAnchorPosition), b = Mathf.Max(codeInput.stringPosition, codeInput.selectionStringAnchorPosition);
+            a = Mathf.Clamp(a, 0, codeInput.text.Length); b = Mathf.Clamp(b, 0, codeInput.text.Length);
+            if (codeInput.text.Length - (b - a) + s.Length > Ruin03SpellLanguage.MaxSourceLength) return;
+            codeInput.text = codeInput.text.Substring(0, a) + s + codeInput.text.Substring(b);
+            codeInput.stringPosition = codeInput.selectionStringAnchorPosition = a + s.Length;
+        }
+
+        void RefreshStatus()
+        {
+            if (statusText == null || codeInput == null) return;
+            int pos = Mathf.Clamp(codeInput.stringPosition, 0, codeInput.text.Length), line = 1, col = 1;
+            for (int i = 0; i < pos; i++) { if (codeInput.text[i] == '\n') { line++; col = 1; } else col++; }
+            // The latest cast and the session's completed trial are reported separately, so a rejected spell never reads as a success.
+            string last = LastResult == null ? "Not yet cast" : LastResult.IsCorrect ? $"<color=#{ColorUtility.ToHtmlStringRGB(Fyp.Development.UI.FypUiTheme.CorrectText)}>Last cast: accepted</color>" : $"<color=#{ColorUtility.ToHtmlStringRGB(Fyp.Development.UI.FypUiTheme.IncorrectText)}>Last cast: rejected</color>";
+            string state = $"{last}   |   Attempts: {Attempts}" + (Solved && (LastResult == null || !LastResult.IsCorrect) ? "   |   Trial already completed" : "");
+            statusText.text = $"Line {line}, Col {col}   |   {codeInput.text.Length}/{Ruin03SpellLanguage.MaxSourceLength}   |   {state}";
+        }
+
+        public void ClearCode()
+        {
+            if (codeInput == null) return;
+            codeInput.text = ""; codeInput.ActivateInputField();
+        }
+
+        // ------------------------------------------------------------------ validation and feedback
+        enum Kind { Info, Correct, Incorrect, Hint }
+
+        public void Cast()
+        {
+            if (!IsOpen || codeInput == null) return;
+            string code = codeInput.text;
+            var result = Ruin03SpellLanguage.Validate(code);
+            Attempts++; LastResult = result;
+            if (result.IsCorrect)
+            {
+                Solved = true;
+                if (aiFeedback != null) aiFeedback.Cancel();
+                Present(result.Message, Kind.Correct);
+                SetTutor("");
+            }
+            else
+            {
+                Present(result.Message, Kind.Incorrect);
+                string local = Ruin03SpellLanguage.LocalHint(result.Verdict);
+                SetTutor(ChallengeAIFeedback.LocalLabel + local);
+                if (useMagicTutor && aiFeedback != null)
+                {
+                    int askedAttempt = Attempts;
+                    aiFeedback.Request(new ChallengeFeedbackRequest
+                    {
+                        challengeId = "Ruin03GuardianTrial", ruinId = "Ruin03", playerAnswer = code, currentStep = 1, attemptCount = Attempts,
+                        objective = "Write a recursive function awakenMagic(int n) that awakens crystals 1..n in ascending order as the calls return.",
+                        question = "Write the complete awakenMagic(int n) function. Helper: awakenCrystal(int k) awakens crystal k.",
+                        functionCode = code, phase = "Writing the function before casting",
+                        parameters = result.FailingN >= 0 ? $"failing test input n = {result.FailingN}" : "tested with n = 0..5",
+                        callStack = result.Trace.Count > 0 ? Ruin03SpellLanguage.FormatTrace(result.Trace.GetRange(0, Mathf.Min(14, result.Trace.Count))) : "(not run)",
+                        errorType = Ruin03SpellLanguage.ErrorCategory(result.Verdict), localHint = local, protectedAnswer = ProtectedReference
+                    }, ChallengeAIFeedback.LocalLabel + local,
+                    (text, live) => { if (IsOpen && Attempts == askedAttempt && !Solved) SetTutor(text); });
+                }
+            }
+            RefreshStatus();
+            SpellCast?.Invoke(result);
+        }
+
+        void Present(string message, Kind kind)
+        {
+            if (feedbackText != null) feedbackText.text = Fyp.Development.UI.FypUiTheme.ForFont(message);
+            var fill = kind == Kind.Correct ? Fyp.Development.UI.FypUiTheme.CorrectFill : kind == Kind.Incorrect ? Fyp.Development.UI.FypUiTheme.IncorrectFill : Fyp.Development.UI.FypUiTheme.InfoFill;
+            var accent = kind == Kind.Correct ? Fyp.Development.UI.FypUiTheme.CorrectText : kind == Kind.Incorrect ? Fyp.Development.UI.FypUiTheme.IncorrectText : Fyp.Development.UI.FypUiTheme.MagicGold;
+            if (feedbackBox != null) feedbackBox.color = fill;
+            if (feedbackAccent != null) feedbackAccent.color = accent;
+        }
+
+        void SetTutor(string text)
+        {
+            if (tutorText == null) return;
+            tutorText.text = string.IsNullOrEmpty(text) ? "<color=#5C4B3B>Hints appear here after a cast that does not work.</color>" : Fyp.Development.UI.FypUiTheme.ForFont(text);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Editor/developer test entry: opens the console regardless of distance. Never grants progression.</summary>
+        public void DeveloperOpen() { if (Application.isEditor && !IsOpen) Open(); }
+#endif
+    }
+}
