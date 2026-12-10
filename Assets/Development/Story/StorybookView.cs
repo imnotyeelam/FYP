@@ -121,6 +121,9 @@ namespace Fyp.Development.Story
             }
         }
 
+        /// <summary>True once the current page is fully opaque (the first page has finished fading in).</summary>
+        public bool PageVisible => IsShowing && group != null && group.alpha >= .999f;
+
         /// <summary>Hides the book (the director fades to black first).</summary>
         public void Close()
         {

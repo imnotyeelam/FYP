@@ -388,10 +388,17 @@ namespace Fyp.Development.Story
         IEnumerator RunOpening()
         {
             busy = true;
+            if (storyCamera != null && storybook != null) storyCamera.SetFade(1f);   // never show the world before the book
             yield return null; // after CursorManager.Start has locked the cursor
             Lock();
-            if (storyCamera != null) storyCamera.SetFade(0f);
-            if (storybook != null) yield return storybook.Run(pages);
+            if (storybook != null)
+            {
+                // The first page is composed under the black cover (StoryCamera starts opaque), then revealed.
+                var book = storybook.Run(pages);
+                if (storyCamera != null) StartCoroutine(RevealStorybook());
+                yield return book;
+            }
+            else if (storyCamera != null) storyCamera.SetFade(0f);
 
             // Storybook -> black -> the real Woodland.
             if (storyCamera != null) yield return storyCamera.Fade(1f, .8f);
@@ -429,6 +436,13 @@ namespace Fyp.Development.Story
             regionSince = Time.unscaledTime;
             Unlock();
             busy = false;
+        }
+
+        IEnumerator RevealStorybook()
+        {
+            yield return null;   // the book's iterator starts when RunOpening yields it (same frame)
+            while (storybook.IsShowing && !storybook.PageVisible) yield return null;
+            if (storybook.IsShowing) yield return storyCamera.Fade(0f, .8f);
         }
 
         float cinematicSkipArmedAt;
@@ -505,8 +519,10 @@ namespace Fyp.Development.Story
             blessing.OpenEnding(underFade);
             if (underFade) { yield return StoryCamera.Wait(.6f); yield return storyCamera.Fade(0f, 1.6f); }
             yield return blessing.AwaitChoice();
+            if (storyCamera != null) yield return storyCamera.Fade(1f, .6f);   // leave on black; the next scene starts black
             bool left = blessing.Choice == AncientTreeBlessing.EndingChoice.MainMenu ? GameFlow.ReturnToMainMenu() : GameFlow.Replay();
-            if (left) yield break;   // the scene reloads: a genuinely new game, daylight included
+            if (left) yield break;   // a new scene loads: a genuinely new game, daylight included
+            if (storyCamera != null) storyCamera.SetFade(0f);
 
             // Neither could load (e.g. a build without this scene listed): never strand the player.
             yield return blessing.CloseEnding();

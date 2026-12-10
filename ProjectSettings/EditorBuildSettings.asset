@@ -5,13 +5,19 @@ EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: 12208a6b460b13e44bf6f5cdd79faa42
+  - enabled: 1
+    path: Assets/Scenes/CozyWoodland_Production.unity
+    guid: c1b4b7df8df8a854b9f35d5e4bea29af
   - enabled: 0
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   - enabled: 0
     path: Assets/Scenes/Level1.unity
     guid: 3ef2bf9f0422d91449d2760012206e1f
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/MagicWorld_Development.unity
     guid: b2d61651ea6f7054983ce03066284419
   m_configObjects:

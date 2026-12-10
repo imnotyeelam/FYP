@@ -18,7 +18,7 @@ Read `FYP_HANDOVER.md` before modifying anything. It documents the audited basel
 
 - Unity **6000.0.44f1**, URP **17.0.4**, Input System **1.13.1**, UGUI/TMP. Do not upgrade versions or regenerate project configuration incidentally.
 - Working branch: `fyp2-claude-development`. Confirm branch and `git status` before edits; preserve user changes.
-- Main scene: `Assets/Scenes/MagicWorld_Development.unity`, the only enabled build scene. Hub, ruins, farm, player, UI and progression share one scene. `Level1.unity` and `SampleScene.unity` are legacy/reference scenes.
+- Build scenes: 0 `Assets/Scenes/MainMenu.unity` (static menu: Start Adventure / Exit Game; built by `Story/Editor/MainMenuSceneBuilder.cs`), 1 `Assets/Scenes/CozyWoodland_Production.unity` (all gameplay: hub, ruins, farm, player, UI, progression, story). Navigation via `Story/GameFlow.cs`. `MagicWorld_Development.unity` (unmodified gameplay reference), `Level1.unity` and `SampleScene.unity` stay listed but disabled.
 - Runtime lesson/world code: `Assets/Development/Recursion/`, mainly namespace `Fyp.Development.Recursion`.
 - Pure models: `RecursionTrace.cs`, `BridgePracticeLesson.cs`, `Ruin02ReturnLesson.cs`, `Ruin02PracticeLesson.cs`, `RecursiveHarvestLesson.cs`. Keep them independent of Unity world state and AI.
 - Interaction contracts/selection: `Assets/Development/Interactions/`. Dispatcher: `Assets/Script_Level1/InteractionHintManager.cs`.

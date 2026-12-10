@@ -57,7 +57,7 @@ namespace Fyp.Development.Story
         public TMP_Text titleText, subtitleText, bodyText, footerText;
         [Tooltip("Starts a new game (GameFlow.Replay).")]
         public Button replayButton;
-        [Tooltip("GameFlow.ReturnToMainMenu (falls back to Replay until the Main Menu exists).")]
+        [Tooltip("GameFlow.ReturnToMainMenu (loads MainMenu.unity).")]
         public Button mainMenuButton;
         public string title = "Blessing of the Ancient Tree";
         public string subtitle = "Master of Recursive Magic";

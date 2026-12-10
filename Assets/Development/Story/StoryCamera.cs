@@ -30,7 +30,10 @@ namespace Fyp.Development.Story
         void Awake()
         {
             if (fade == null || skipPrompt == null) Build();
-            SetFade(0f);
+            // A scene that opens with the storybook starts fully black from its first rendered frame, so the world
+            // is never seen before the first page (the director reveals it once the page is composed).
+            var director = FindFirstObjectByType<StoryDirector>();
+            SetFade(director != null && director.playOpeningOnStart ? 1f : 0f);
             ShowSkip(false);
         }
 

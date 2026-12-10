@@ -2610,3 +2610,32 @@ Pending release checks (carried forward, not yet done):
 - Known limitations: see sections 60-61 (cancelled-but-sent AI requests count toward quota; leak filtering is best effort; Render Free cold starts; bridge regression bypassed its guided-lesson gate).
 
 Next phases, in order and only when the owner asks: Audio Design, Main Menu and Settings, backend/participant access integration, standalone build and full playtest, participant evaluation.
+
+## 63. Main Menu scene and Replay / Main Menu navigation (10 Dec 2026), approved and committed
+
+Scope (owner, reduced): a separate lightweight menu scene with a static image, Start Adventure and Exit Game only; no Settings, Credits, save/load or survey. Both ending panels and all gameplay are unchanged. (A first same-scene menu was replaced before commit; the production scene was reverted to its committed state, so it has no menu objects and `StoryDirector.playOpeningOnStart` stays true.)
+
+- **`Assets/Scenes/MainMenu.unity`** (built by `Story/Editor/MainMenuSceneBuilder.cs`, menu "Tools/FYP/Main Menu/Build Main Menu Scene"; run with the production scene open and saved; rebuilds the menu scene, never modifies the production scene): black camera, EventSystem with `InputSystemUIInputModule`, overlay Canvas (1920x1080, match 0.5).
+  - Background `Assets/Development/UI/MainMenu/MenuPage.png` (copy of the owner's image, Sprite, no mipmaps, max 2048) with `AspectRatioFitter` EnvelopeParent: fills the screen, never stretched (edges crop on non-16:9 screens).
+  - Title "The Broken Portal" (the image has none) in Vanilla Caramel, cream with a dark outline, in the sky between the trees; Start Adventure and Exit Game cloned from the Guardian's Blessing button, centred over the stone path.
+- **`Story/MainMenu.cs`:** frees the cursor and resets the time scale; Start Adventure (double clicks ignored) -> optional start gate -> fade -> `GameFlow.StartAdventure()`; Exit Game -> `Application.Quit()` (stops Play Mode in the Editor).
+  - **Participant Access integration point:** `MainMenu.startGate`, a component implementing `IAdventureStartGate.Run(Action<bool> done)`. Empty = start directly; `done(false)` keeps the player on the menu.
+- **`Story/GameFlow.cs`** (simplified): `StartAdventure()` / `Replay()` load `CozyWoodland_Production` (its StoryDirector plays the opening storybook); `ReturnToMainMenu()` loads `MainMenu`. Before loading it resets `Time.timeScale` and `CursorManager.allowCursorLock`; returns false if the scene is not in Build Settings (the blessing ending then hands control back). Kept across loads: `AIParticipantAccess` (in-memory code) and `AIBackendStatus`. Server-side quotas are never touched.
+- **Build Settings:** 0 `MainMenu`, 1 `CozyWoodland_Production` (enabled); `SampleScene`, `Level1`, `MagicWorld_Development` kept but **disabled** (MagicWorld_Development stays the unmodified gameplay reference).
+
+Verification (Play Mode from MainMenu.unity): compile clean; menu layout at 16:9 (`LocalBackups/Ruin3Previews/MainMenu_Scene.png`); Start Adventure -> CozyWoodland_Production (index 1), storybook opening running; `GameFlow.Replay()` -> production reloaded, storybook running, participant code kept; `GameFlow.ReturnToMainMenu()` -> MainMenu (index 0), menu interactive, cursor free, code kept. Console: no project errors.
+- Not run (per owner, minimal testing): Exit Game, the real ending buttons after a playthrough, 1024x768, a player build.
+
+**Opening transition fix (owner playtest: the world showed for 1-2 s before the storybook).** Cause: `StoryCamera.Awake` set the fade to 0, `RunOpening` set it to 0 again after its first frame, and the storybook then faded in from alpha 0 over the visible world (plus load hitches). Fix (no fixed delays):
+- `StoryCamera.Awake` starts fully opaque when the scene's `StoryDirector.playOpeningOnStart` is true (order-independent: it reads the director), so the first rendered frame is black; `RunOpening` also sets the cover before its first yield (in-session `BeginNewPlaythrough` too).
+- The fade image (`CinematicOverlay/Fade`) renders above the `Storybook` on `StoryCanvas`, so the first page is composed under the cover; `StoryDirector.RevealStorybook` waits for `StorybookView.PageVisible` (new: page group fully opaque) and then fades the cover out over 0.8 s. Storyline text, typewriter, illustrations and cinematics are unchanged.
+- The menu already fades to black before loading; the Guardian's Blessing ending now fades to black (0.6 s) before Replay / Main Menu load (restored if the load fails). Player movement stays blocked because the cursor is unlocked from the opening's second frame (`PlayerMovement` only moves with a locked cursor).
+- Verified once (Main Menu -> Start Adventure, sampled each editor tick in the new scene): first fade 1.00, 0 samples with the world uncovered before the page, page composed at 1.17 s, revealed by 1.94 s, cursor unlocked. Replay uses the same scene-start path (not separately re-run).
+
+### Remaining release tests (carried forward; none run yet)
+- Standalone player build from Build Settings (MainMenu 0, CozyWoodland_Production 1): launch, Start Adventure, black-covered opening, Exit Game quits.
+- Full uninterrupted playthrough from a fresh session: Ruin I, Ruin II, Final Portal ending (Continue Exploring), optional Ruin III, Guardian's Blessing ending -> Replay (production reload, storybook) and -> Main Menu (MainMenu scene).
+- Main Menu and both ending panels at 1024x768 and widescreen.
+- Live Magic Tutor in the build (Cloud, participant code via the access panel, quota deduction, offline fallback, Render cold start).
+- Cursor/control recovery after each load; no stale input; no duplicate rewards.
+
