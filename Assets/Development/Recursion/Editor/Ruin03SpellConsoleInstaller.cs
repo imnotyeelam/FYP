@@ -140,13 +140,14 @@ namespace Fyp.Development.Recursion.EditorTools
             ai.challengeId = "Ruin03GuardianTrial"; ai.ruinId = "Ruin03"; ai.challengeName = "The Guardian's Trial";
             ai.objective = "Write a recursive function awakenMagic(int n) that awakens crystals 1..n in ascending order as the calls return.";
             ai.functionCode = "void awakenMagic(int n)  // written by the player\nvoid awakenCrystal(int k)  // provided helper";
+            ai.revealGuards = Ruin03SpellConsole.TutorRevealGuards;
             Undo.RecordObject(console, "Configure console");
             console.player = farm.player; console.movement = farm.movement; console.cameraFollow = farm.cameraFollow;
             console.panel = panel.gameObject; console.title = title; console.taskText = task; console.signatureText = sig; console.helperSignatureText = helperSig; console.helperText = helper;
             console.statusText = status; console.feedbackText = feedback; console.tutorText = tutor; console.codeInput = input;
             console.feedbackBox = fbImg; console.feedbackAccent = accent;
             console.castButton = cast; console.clearButton = clear; console.closeButton = close;
-            console.aiFeedback = ai; console.useMagicTutor = false; console.interactionRange = 3f;
+            console.aiFeedback = ai; console.useMagicTutor = true;   // live Magic Tutor after a rejected cast (local validator stays authoritative) console.interactionRange = 3f;
             var oldOverlay = canvas.Find(OverlayName); int oldOverlayIndex = -1;
             if (oldOverlay != null) { for (int i = 0; i < ihm.modalPanels.Length; i++) if (ihm.modalPanels[i] == oldOverlay.gameObject) oldOverlayIndex = i; Undo.DestroyObjectImmediate(oldOverlay.gameObject); }
             var sim = BuildSimulation(canvas, panel, prop, farm);

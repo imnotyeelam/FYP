@@ -233933,6 +233933,7 @@ MonoBehaviour:
   objective: 
   functionCode: void magicJump(int n) { if (n == 0) return; magicJump(n - 1); magicalLeap();
     }  One leap per returning call.
+  revealGuards: []
   timeoutSeconds: 12
 --- !u!1001 &547471884
 PrefabInstance:
@@ -338621,7 +338622,7 @@ MonoBehaviour:
   clearButton: {fileID: 967518505}
   closeButton: {fileID: 315591987}
   aiFeedback: {fileID: 768508875}
-  useMagicTutor: 0
+  useMagicTutor: 1
   simulation: {fileID: 768508876}
   launchDelay: 1.6
   interactionRange: 3
@@ -338647,6 +338648,11 @@ MonoBehaviour:
 
     void awakenCrystal(int
     k)  // provided helper'
+  revealGuards:
+  - awakenMagic(n-1) & awakenCrystal(n)
+  - if(n==0)return
+  - if(n<=0)return
+  - if(n<1)return
   timeoutSeconds: 12
 --- !u!114 &768508876
 MonoBehaviour:
@@ -526931,6 +526937,7 @@ MonoBehaviour:
   functionCode: 'void harvest(int row, int n) { if (n == 0) return; harvest(row,
     n - 1); if (hasCrop(row, n)) collectCrop(row, n); }  Initial call per row: harvest(row,
     10)'
+  revealGuards: []
   timeoutSeconds: 12
 --- !u!1001 &1228001409
 PrefabInstance:
@@ -753220,6 +753227,7 @@ MonoBehaviour:
   objective: 
   functionCode: 'void buildBridge(int n) { if (n == 0) return; placeStone(n); buildBridge(n
     - 1); }  Initial call: buildBridge(3)'
+  revealGuards: []
   timeoutSeconds: 12
 --- !u!1001 &1752985350
 PrefabInstance:

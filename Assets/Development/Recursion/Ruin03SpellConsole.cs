@@ -26,11 +26,12 @@ namespace Fyp.Development.Recursion
         public Image feedbackBox, feedbackAccent;
         public Button castButton, clearButton, closeButton;
 
-        [Header("Magic Tutor (prepared, off by default)")]
+        [Header("Magic Tutor")]
         [Tooltip("Established AI hint pipeline. Correctness is always local; the tutor only phrases a hint.")]
         public ChallengeAIFeedback aiFeedback;
-        [Tooltip("Phase B: the backend, participant authentication and quota are unchanged, so live tutor requests stay off.")]
-        public bool useMagicTutor;
+        [Tooltip("After a rejected cast, request a Magic Tutor hint through the shared pipeline (participant access, quota, " +
+                 "timeout and offline fallback unchanged). The local hint is always shown first.")]
+        public bool useMagicTutor = true;
 
         [Header("Phase C simulation")]
         [Tooltip("Plays the validated trace on the crystals after an accepted cast.")]
@@ -61,6 +62,8 @@ namespace Fyp.Development.Recursion
         public const string KeysHint = "Tab indent  |  Ctrl+Enter cast  |  Esc close";
         const string Placeholder = "// Write the complete awakenMagic function here.";
         // Development reference only: given to the AI pipeline as protectedAnswer so replies that leak it are withheld. Never shown.
+        /// <summary>Magic Tutor replies are withheld if they spell out the recursive step in order or the exact base case.</summary>
+        public static readonly string[] TutorRevealGuards = { "awakenMagic(n-1) & awakenCrystal(n)", "if(n==0)return", "if(n<=0)return", "if(n<1)return" };
         const string ProtectedReference = "void awakenMagic(int n) { if (n == 0) { return; } awakenMagic(n - 1); awakenCrystal(n); }";
 
         // ------------------------------------------------------------------ shared E interaction

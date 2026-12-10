@@ -2548,3 +2548,30 @@ An accepted spell now plays its **own validated trace** on the five ritual cryst
 - Verified (Play Mode, staged state as above, Space auto-pressed): dusk during the transformation, golden hold, fade to black, panel on black; Space+Enter on the open panel did nothing; Main Menu -> scene reloaded with 0/2 fragments, green tree, sun 1.45, original sky/ambient/fog/reflections; second click ignored; in-session `ResetToDormant()` restores daylight. Console clean. Previews: `LocalBackups/Ruin3Previews/Ruin3_Ending_Dusk.png`, `_GoldenHold.png`, `_Panel_Final.png`.
 - Not run: panel at 1024x768 (proportional anchors; buttons each ~34% of panel width); a player build.
 - **Panel refinement (owner feedback):** quote and "Optional Challenge Completed" upright (no italics; footer fixed 30 pt, was auto 22-26 italic); compact layout: panel y .21-.79 (was .16-.84), Title .84-.95, rule .816-.823, Subtitle .69-.79, quote .47-.66, footer .34-.43, buttons .09-.21. Font, parchment, title, golden subtitle and buttons unchanged. Applied in the scene and in `Ruin03BlessingInstaller` (strips `<i>` from the stored quote). Preview: `LocalBackups/Ruin3Previews/Ruin3_Ending_Panel_Final.png`.
+
+## 61. Ruin III Magic Tutor integration (10 Dec 2026), implemented and tested locally, awaiting owner approval (not committed)
+
+### Findings
+- Unity already routed Ruin III through the shared `ChallengeAIFeedback` (same `AIFeedbackManager`, participant code, quota, 20 s timeout, cooldown and offline fallback) but `Ruin03SpellConsole.useMagicTutor` was **false** (scene and installer), so only "Spell Hint (local)" ever appeared.
+- Backend `E:\AIBackend\server.py` had **no `Ruin03GuardianTrial` profile**: the id fell back to a weak generic prompt, and the leak filter only caught the full reference function written verbatim.
+
+### Unity changes
+- `useMagicTutor = true` (scene, field default, installer). The local validator stays authoritative; the AI never decides correctness or progression.
+- Flow per rejected cast: validator message + "Spell Hint (local)" shown at once with "The Magic Tutor is thinking..." -> replaced by "Magic Tutor (AI):" (live) or "Magic Tutor (practice mode):" (backend mock); on offline/timeout/auth/quota/cooldown the local hint stays with a short status note. An accepted cast cancels any pending request and sends nothing.
+- `ChallengeAIFeedback.revealGuards` (new, optional, empty for other challenges; never sent): a reply containing every '&'-separated part of any entry is withheld and the local hint shown. Ruin III: `awakenMagic(n-1) & awakenCrystal(n)`, `if(n==0)return`, `if(n<=0)return`, `if(n<1)return` (`Ruin03SpellConsole.TutorRevealGuards`). Trade-off: a reply quoting both calls from the player's own wrong-order code is also withheld (local hint shown).
+- Duplicates/stale (existing shared behaviour, verified): identical resubmission reuses the previous reply (no request); a new different cast cancels the older one so its reply can never overwrite newer feedback; replies are applied only if the console is open, the attempt is current and the trial is unsolved. Note: a cancelled request that was already sent still reaches the server (counts toward quota); its reply is ignored.
+- UI layout unchanged (a ~60-word reply fits the hint box in three lines).
+
+### Backend changes (local only, NOT deployed; separate repo `E:\AIBackend`, uncommitted)
+- `CHALLENGES["Ruin03GuardianTrial"]`: reference function marked SECRET, objective (write the whole function: base case at zero, one smaller call, ascending awakening on return), notes mapping `errorType`/`parameters`/`callStack` to guiding questions; no code in replies.
+- `REVEAL_GUARDS` in `leaks_answer` (same patterns as Unity) -> `source: "withheld"`.
+- `test_server.py`: profile and guard tests; README challenge list. `.venv` suite: 53 tests OK (no paid calls).
+- **Deployment required for live Ruin III AI quality:** commit/push the backend and redeploy the Render service. Until then the cloud backend serves Ruin III through its generic profile; the Unity reveal guards still apply. No env/config changes are needed.
+
+### Verification (Play Mode, Editor temporarily switched to Local + local backend `FYP_AI_MOCK=1`, restored to Cloud afterwards; no paid inference)
+- Wrong order -> immediate local verdict + hint + thinking note; then "Magic Tutor (practice mode)" reply; payload carried `challengeId=Ruin03GuardianTrial`, failing n, trace, errorType, protected reference (filter only).
+- Identical resubmission -> reused, request count unchanged. Two different wrong casts back-to-back -> only the newer reply shown.
+- Backend stopped -> "(Magic Tutor offline - local hint)". Correct cast -> accepted, tutor cleared, no request.
+- Reveal guards: step/base-case replies withheld; guiding question allowed.
+- Not run: a live OpenAI reply ("Magic Tutor (AI)" label) and the cloud participant-code/quota path for Ruin III (unchanged shared code; needs the deployed backend and paid inference).
+- Preview: `LocalBackups/Ruin3Previews/Ruin3_MagicTutor_AI.png` (simulated 60-word AI reply in the existing box).

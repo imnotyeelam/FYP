@@ -53,6 +53,9 @@ namespace Fyp.Development.Recursion
         [TextArea] public string objective;
         [Tooltip("Function shown to the player, sent as context (C++ teaching text only).")]
         [TextArea] public string functionCode;
+        [Tooltip("Optional reveal guards (defence in depth, never sent): a reply containing every part of any entry is withheld and the " +
+                 "local hint is shown. Parts are separated by '&' and compared case-insensitively without spaces, e.g. \"awakenMagic(n-1) & awakenCrystal(n)\".")]
+        public string[] revealGuards;
         [Tooltip("Legacy value kept for serialization only; AIFeedbackManager.feedbackTimeoutSeconds applies to every client.")]
         [Min(1)] public int timeoutSeconds = 12;
 
@@ -186,7 +189,7 @@ namespace Fyp.Development.Recursion
                     else if (parsed.source == "withheld") source = ChallengeFeedbackSource.Withheld;
                     else if (string.IsNullOrWhiteSpace(parsed.feedback) || (parsed.source != "openai" && parsed.source != "mock"))
                         source = ChallengeFeedbackSource.InvalidResponse;
-                    else if (Leaks(parsed.feedback, protectedAnswer)) source = ChallengeFeedbackSource.Withheld;
+                    else if (Leaks(parsed.feedback, protectedAnswer) || Reveals(parsed.feedback, revealGuards)) source = ChallengeFeedbackSource.Withheld;
                     else { source = parsed.source == "mock" ? ChallengeFeedbackSource.Mock : ChallengeFeedbackSource.LiveAI; text = parsed.feedback.Trim(); }
                 }
             }
@@ -219,6 +222,27 @@ namespace Fyp.Development.Recursion
             if (Regex.IsMatch(secret, @"^\d+$"))
                 return Regex.IsMatch(reply, $@"\bn\s*(=|==|is|equals|of|to|should be|must be)\s*{secret}\b|\({secret}\)|\b{secret}\s+(leaps?|jumps?|times|platforms?|destinations?|calls?)\b|\b(enter|type|use|choose|try)\s+{secret}\b", RegexOptions.IgnoreCase);
             return secret.Length >= 3 && Regex.Replace(reply, @"\s+", "").ToLowerInvariant().Contains(secret);
+        }
+
+        /// <summary>True when the reply contains every part of any guard entry (parts split by '&amp;', spaces ignored).</summary>
+        public static bool Reveals(string reply, string[] guards)
+        {
+            if (string.IsNullOrWhiteSpace(reply) || guards == null) return false;
+            string text = Regex.Replace(reply, @"\s+", "").ToLowerInvariant();
+            foreach (var guard in guards)
+            {
+                if (string.IsNullOrWhiteSpace(guard)) continue;
+                bool all = true; int parts = 0;
+                foreach (var part in guard.Split('&'))
+                {
+                    string p = Regex.Replace(part, @"\s+", "").ToLowerInvariant();
+                    if (p.Length == 0) continue;
+                    parts++;
+                    if (!text.Contains(p)) { all = false; break; }
+                }
+                if (all && parts > 0) return true;
+            }
+            return false;
         }
 
         /// <summary>Pure classification of a typed call answer (staff/farm), sent as errorType context.</summary>
