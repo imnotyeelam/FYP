@@ -188,6 +188,10 @@ namespace Fyp.Development.Recursion.EditorTools
             var prefab = srcRock != null ? PrefabUtility.GetCorrespondingObjectFromSource(srcRock.gameObject) : null;
             if (srcRock == null || srcLabel == null || prefab == null) return "Ruin II template missing";
 
+            // Keep the owner's in-scene size/label height adjustments (9 Dec: rock 0.95, label y 2.07) on a rerun.
+            var oldRock = parent.Find("ReturnMagicRock"); var oldLabel = parent.Find("DestinationLabel");
+            Vector3? keepScale = oldRock != null ? oldRock.localScale : (Vector3?)null;
+            float? keepLabelY = oldRock != null && oldLabel != null ? oldLabel.localPosition.y : (float?)null;
             // Replace any earlier Ruin III visual (the Phase 3 label-only version included).
             foreach (var n in new[] { "ReturnMagicRock", "DestinationLabel" })
             {
@@ -200,7 +204,7 @@ namespace Fyp.Development.Recursion.EditorTools
             rockGo.name = "ReturnMagicRock";
             var rock = rockGo.transform;
             rock.localPosition = Vector3.zero;
-            rock.localScale = srcRock.localScale;
+            rock.localScale = keepScale ?? srcRock.localScale;
             // Ruin II's rune side faces the approach: keep its yaw relative to the direction from the stone to where the
             // player arrives (Ruin II: toward its entry spawn); here, toward the Ruin III arrival point.
             Vector3 toArrival = faceToward - parent.position; toArrival.y = 0f;
@@ -243,7 +247,7 @@ namespace Fyp.Development.Recursion.EditorTools
             Undo.RegisterCreatedObjectUndo(labelGo, "Ruin III return label");
             labelGo.name = "DestinationLabel";
             foreach (var c in labelGo.GetComponents<Ruin02ReturnStoneLabel>()) Object.DestroyImmediate(c);
-            labelGo.transform.localPosition = new Vector3(0f, srcLabel.localPosition.y, 0f);
+            labelGo.transform.localPosition = new Vector3(0f, keepLabelY ?? srcLabel.localPosition.y, 0f);
             labelGo.transform.localRotation = srcLabel.localRotation;
             labelGo.transform.localScale = srcLabel.localScale;
             var tmp = labelGo.GetComponent<TMP_Text>();

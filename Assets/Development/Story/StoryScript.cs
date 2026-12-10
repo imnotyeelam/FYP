@@ -44,6 +44,9 @@ namespace Fyp.Development.Story
         public const string I_Ruin3Arrival = "I_Ruin3Arrival";
         public const string I_Ruin3MagicBook = "I_Ruin3MagicBook";
         public const string J_Ruin3Complete = "J_Ruin3Complete";
+        // Ruin III Phase 4: the Blessing of the Ancient Tree (once), before and after the golden transformation.
+        public const string K_Blessing = "K_Blessing";
+        public const string K_BlessingGranted = "K_BlessingGranted";
         public const string MagicBook = "Magic Book";
 
         public static class Objectives
@@ -142,6 +145,13 @@ namespace Fyp.Development.Story
             new StoryEvent { id = J_Ruin3Complete, lines = new[] {
                 "The library awakens once more, through a spell of your own creation.",
                 "Return to me, young apprentice, and receive the blessing you have earned." } },
+            new StoryEvent { id = K_Blessing, lines = new[] {
+                "You have returned, young apprentice. I felt the Ancient Library awaken through a spell of your own making.",
+                "Following a spell is only the first step. Writing one that knows when to stop, and returns as it should, is true mastery.",
+                "Accept my blessing, Master of Recursive Magic." } },
+            new StoryEvent { id = K_BlessingGranted, lines = new[] {
+                "My leaves will carry this light for as long as you walk the Woodland.",
+                "Go freely, apprentice. Every corner of this world is yours to explore." } },
         };
     }
 }

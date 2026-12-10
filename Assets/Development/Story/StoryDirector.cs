@@ -56,6 +56,9 @@ namespace Fyp.Development.Story
         public Ruin03CrystalSimulation ruin3Simulation;
         [Tooltip("Ruin III Library Restoration (Phase 2). The completion dialogue waits until it has finished.")]
         public Ruin03LibraryRestoration ruin3Restoration;
+        [Tooltip("Blessing of the Ancient Tree (Phase 4, presentation only).")]
+        public AncientTreeBlessing blessing;
+        [Min(4f)] public float blessingRadius = 24f;
 
         readonly HashSet<string> done = new HashSet<string>();
         bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed, ruin3BookRead;
@@ -90,6 +93,7 @@ namespace Fyp.Development.Story
         {
             StopAllCoroutines();
             done.Clear(); ruin1BookSeen = ruin2StudySeen = bridgeCrossed = harvestConsoleUsed = ruin3BookRead = false; busy = false;
+            if (blessing != null) blessing.ResetToDormant();
             StartCoroutine(RunOpening());
         }
 
@@ -127,6 +131,17 @@ namespace Fyp.Development.Story
             if (Mathf.Abs(p.z) < 750f) return Region.Hub;
             if (p.z < -750f) return Region.Ruin3;
             return Region.Unknown;
+        }
+
+        bool Blessed => blessing != null && blessing.Blessed;
+        bool NearAncientTree
+        {
+            get
+            {
+                if (player == null || blessing == null) return false;
+                Vector3 d = player.position - blessing.TreePosition; d.y = 0f;
+                return d.sqrMagnitude <= blessingRadius * blessingRadius;
+            }
         }
 
         bool InSanctuary
@@ -168,8 +183,9 @@ namespace Fyp.Development.Story
             if (StoryComplete)
             {
                 // Optional Ruin III follow-up only after the main adventure; it never replaces main-story objectives.
+                if (Blessed) return StoryScript.Objectives.Explore;
                 if (Ruin3Restored && done.Contains(StoryScript.J_Ruin3Complete))
-                    return region == Region.Hub && InSanctuary ? StoryScript.Objectives.ReceiveBlessing : StoryScript.Objectives.ReturnTree;
+                    return region == Region.Hub && (InSanctuary || NearAncientTree) ? StoryScript.Objectives.ReceiveBlessing : StoryScript.Objectives.ReturnTree;
                 // Not yet restored (never visited, or left before solving): a gentle pointer back, never a gate.
                 if (!Ruin3Restored) return StoryScript.Objectives.VisitRuin3;
                 return StoryScript.Objectives.Explore;
@@ -264,6 +280,7 @@ namespace Fyp.Development.Story
 
             if (!busy && done.Contains(StoryScript.Opening) && SafeToPresent())
             {
+                if (BlessingReady) { StartCoroutine(RunBlessing()); return; }
                 var next = NextEvent();
                 if (next != null) StartCoroutine(RunEvent(next));
             }
@@ -440,6 +457,63 @@ namespace Fyp.Development.Story
             if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
             var e = Find(StoryScript.H_Ending);
             if (dialogue != null && e != null) yield return dialogue.Play(e.speaker, e.lines);
+            busy = false;
+        }
+
+        // ---------------------------------------------------------------- Blessing of the Ancient Tree (Phase 4)
+
+        /// <summary>Once per playthrough: main story complete, Ruin III library restored and its completion dialogue
+        /// heard, player back in the hub at the sanctuary or the Ancient Tree. Presentation only.</summary>
+        bool BlessingReady => blessing != null && !Blessed && !done.Contains(StoryScript.K_Blessing) && StoryComplete && Ruin3Restored &&
+                              done.Contains(StoryScript.J_Ruin3Complete) && region == Region.Hub && (InSanctuary || NearAncientTree);
+
+        IEnumerator RunBlessing()
+        {
+            busy = true;
+            done.Add(StoryScript.K_Blessing); done.Add(StoryScript.K_BlessingGranted);
+            Lock();
+            if (storyCamera != null)
+            {
+                storyCamera.Take();
+                if (blessing.shotWide != null) yield return storyCamera.BlendTo(blessing.shotWide, 2.4f);
+            }
+            var before = Find(StoryScript.K_Blessing);
+            if (dialogue != null && before != null) yield return dialogue.Play(before.speaker, before.lines);
+
+            // Golden energy rises from the roots, then the camera cranes up the trunk while the foliage turns gold
+            // and the sky and woodland sink into dusk, so the golden tree stands out.
+            if (storyCamera != null && blessing.shotRoots != null) yield return storyCamera.BlendTo(blessing.shotRoots, 1.8f);
+            blessing.BeginRootEnergy();
+            StartCoroutine(blessing.Dusk(blessing.duskSeconds));
+            yield return StoryCamera.Wait(1.4f);
+            if (storyCamera != null && blessing.shotCanopy != null)
+                StartCoroutine(storyCamera.Blend(blessing.shotCanopy.position, blessing.shotCanopy.rotation, storyCamera.cam.fieldOfView, blessing.transformSeconds + .6f, false, .6f));
+            yield return blessing.Transform();
+            if (storyCamera != null && blessing.shotFinal != null) yield return storyCamera.BlendTo(blessing.shotFinal, 2.6f);
+            blessing.SetDusk(1f);
+            yield return StoryCamera.Wait(2.6f);   // hold the golden-tree reveal
+
+            var after = Find(StoryScript.K_BlessingGranted);
+            if (dialogue != null && after != null) yield return dialogue.Play(after.speaker, after.lines);
+            blessing.ApplyBlessed();
+            yield return StoryCamera.Wait(1.2f);
+
+            // Fade to black, then the final ending (Replay / Main Menu) is revealed on black.
+            if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
+            bool underFade = storyCamera != null && storyCamera.fade != null;
+            if (underFade) yield return storyCamera.Fade(1f, 2.2f);
+            blessing.OpenEnding(underFade);
+            if (underFade) { yield return StoryCamera.Wait(.6f); yield return storyCamera.Fade(0f, 1.6f); }
+            yield return blessing.AwaitChoice();
+            bool left = blessing.Choice == AncientTreeBlessing.EndingChoice.MainMenu ? GameFlow.ReturnToMainMenu() : GameFlow.Replay();
+            if (left) yield break;   // the scene reloads: a genuinely new game, daylight included
+
+            // Neither could load (e.g. a build without this scene listed): never strand the player.
+            yield return blessing.CloseEnding();
+            blessing.RestoreDaylight();
+            if (storyCamera != null) yield return storyCamera.Release(1.2f, true);
+            Unlock();
+            regionSince = Time.unscaledTime;
             busy = false;
         }
 
