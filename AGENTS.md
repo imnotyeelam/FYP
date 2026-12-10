@@ -4,7 +4,7 @@ Unity 6000.0.44f1 / URP 17.0.4 FYP game "The Broken Portal". Branch `fyp2-claude
 
 Read before changing anything:
 - `CLAUDE.md`: architecture, file locations, conventions, required gameplay invariants, safety and validation rules. They apply to every agent, not only Claude.
-- `FYP_HANDOVER.md`: audited history; sections 60-64 describe the current story, ending, Magic Tutor, Main Menu and participant access; the end of section 63 lists the remaining release tests.
+- `FYP_HANDOVER.md`: audited history; sections 60-67 describe the current story, ending, Magic Tutor, Main Menu, participant access and administration, the Ruin I bridge answer policy and the Ruin III feedback layout; the end of section 63 lists the remaining release tests.
 
 Current state: gameplay feature freeze. Build scenes: 0 `Assets/Scenes/MainMenu.unity`, 1 `Assets/Scenes/CozyWoodland_Production.unity`. Next phase: **Audio Design**, then standalone build/playtest. Do not add gameplay, survey, analytics, Settings or Credits unless the owner asks.
 

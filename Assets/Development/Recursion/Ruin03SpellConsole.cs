@@ -233,26 +233,47 @@ namespace Fyp.Development.Recursion
                         callStack = result.Trace.Count > 0 ? Ruin03SpellLanguage.FormatTrace(result.Trace.GetRange(0, Mathf.Min(14, result.Trace.Count))) : "(not run)",
                         errorType = Ruin03SpellLanguage.ErrorCategory(result.Verdict), localHint = local, protectedAnswer = ProtectedReference
                     }, ChallengeAIFeedback.LocalLabel + local,
-                    (text, live) => { if (IsOpen && Attempts == askedAttempt && !Solved) SetTutor(text); });
+                    (text, live) => { if (IsOpen && Attempts == askedAttempt && !Solved) SetTutor(text, live); });
                 }
             }
             RefreshStatus();
             SpellCast?.Invoke(result);
         }
 
+        // One feedback area: the validator's result (immediate, local) and the tutor section (local hint, then the
+        // Magic Tutor reply when it arrives). A live AI reply comes first; the validator line stays below it.
+        string validatorMessage = "", tutorSection = "";
+        bool tutorLive;
+        ScrollRect feedbackScroll;
+
         void Present(string message, Kind kind)
         {
-            if (feedbackText != null) feedbackText.text = Fyp.Development.UI.FypUiTheme.ForFont(message);
+            validatorMessage = message ?? "";
+            Compose();
             var fill = kind == Kind.Correct ? Fyp.Development.UI.FypUiTheme.CorrectFill : kind == Kind.Incorrect ? Fyp.Development.UI.FypUiTheme.IncorrectFill : Fyp.Development.UI.FypUiTheme.InfoFill;
             var accent = kind == Kind.Correct ? Fyp.Development.UI.FypUiTheme.CorrectText : kind == Kind.Incorrect ? Fyp.Development.UI.FypUiTheme.IncorrectText : Fyp.Development.UI.FypUiTheme.MagicGold;
             if (feedbackBox != null) feedbackBox.color = fill;
             if (feedbackAccent != null) feedbackAccent.color = accent;
         }
 
-        void SetTutor(string text)
+        void SetTutor(string text, bool live = false)
         {
-            if (tutorText == null) return;
-            tutorText.text = string.IsNullOrEmpty(text) ? "<color=#5C4B3B>Hints appear here after a cast that does not work.</color>" : Fyp.Development.UI.FypUiTheme.ForFont(text);
+            tutorSection = text ?? ""; tutorLive = live && tutorSection.Length > 0;
+            Compose();
+        }
+
+        void Compose()
+        {
+            if (feedbackText == null) return;
+            string validator = Fyp.Development.UI.FypUiTheme.ForFont(validatorMessage);
+            string tutor = Fyp.Development.UI.FypUiTheme.ForFont(tutorSection);
+            string text = tutor.Length == 0 ? validator
+                : tutorLive ? tutor + (validator.Length > 0 ? "\n<size=88%><color=#5C4B3B>" + validator + "</color></size>" : "")
+                : validator + (validator.Length > 0 ? "\n" : "") + tutor;
+            feedbackText.text = text;
+            if (tutorText != null) tutorText.text = "";   // legacy separate tutor box (hidden)
+            if (feedbackScroll == null) feedbackScroll = feedbackText.GetComponentInParent<ScrollRect>(true);
+            if (feedbackScroll != null) { Canvas.ForceUpdateCanvases(); feedbackScroll.verticalNormalizedPosition = 1f; }
         }
 
 #if UNITY_EDITOR

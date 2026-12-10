@@ -130,6 +130,7 @@ namespace Fyp.Development.Recursion.EditorTools
             var close = Button("Close", surface, 0.78f, 0.055f, 0.965f, 0.115f, paperButton, "Close [ESC]", Theme.Ink);
             var keys = Text("KeysFooter", surface, 0.39f, 0.015f, 0.965f, 0.05f, fantasy, 19, Hex("6E5B47"), TextAlignmentOptions.Center);
             AutoSize(keys, 13, 19); keys.text = Ruin03SpellConsole.KeysHint;
+            ApplyFeedbackLayout(surface);
             panel.gameObject.SetActive(false);
 
             // ---------------------------------------------------------------- controller on the existing prop
@@ -325,6 +326,78 @@ namespace Fyp.Development.Recursion.EditorTools
             fantasy = T("Title")?.font; mono = T("Code")?.font;
             paper = I("PanelSurface")?.sprite; well = I("CodeWell")?.sprite; moss = I("Submit")?.sprite; paperButton = I("Close")?.sprite; info = I("Icon")?.sprite; stackFrame = I("StackFrame1")?.sprite;
             return fantasy != null && mono != null && paper != null && well != null && moss != null && paperButton != null;
+        }
+
+        [MenuItem("Tools/FYP/Ruin III/Apply Spell Console Feedback Layout")]
+        static void ApplyFeedbackLayoutMenu() => Debug.Log(ApplyFeedbackLayoutToScene());
+
+        /// <summary>Updates the installed console in the open production scene (saved first; Undo-recorded) to the
+        /// single scrolling feedback area. Idempotent; does not rebuild anything else.</summary>
+        public static string ApplyFeedbackLayoutToScene()
+        {
+            if (Application.isPlaying) return Log("Refused: exit Play Mode first.");
+            var scene = EditorSceneManager.GetActiveScene();
+            if (scene.path != ScenePath) return Log("Refused: open " + ScenePath + ".");
+            if (scene.isDirty) return Log("Refused: the scene has unsaved changes. Save or discard them first.");
+            var console = Object.FindFirstObjectByType<Ruin03SpellConsole>(FindObjectsInactive.Include);
+            var farm = Object.FindFirstObjectByType<Ruin02HarvestConsole>(FindObjectsInactive.Include);
+            var surface = console != null && console.panel != null ? console.panel.transform.Find("PanelSurface") : null;
+            if (surface == null || farm == null || farm.panel == null || !ReadStyle(farm.panel.transform)) return Log("Refused: spell console or farm style missing.");
+            string result = ApplyFeedbackLayout(surface);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            return Log(result + " Scene saved.");
+        }
+
+        /// <summary>One adaptive feedback area: validator result and Magic Tutor / local hint share a larger box with
+        /// vertical scrolling (fixed readable size, no auto-shrink); the separate TutorBox is hidden (kept for its
+        /// serialized reference). The code editor gives up some unused height.</summary>
+        static string ApplyFeedbackLayout(Transform surface)
+        {
+            RectTransform Find(string n) => (RectTransform)surface.Find(n);
+            void Place(RectTransform rt, float y0, float y1)
+            {
+                if (rt == null) return;
+                Undo.RecordObject(rt, "Ruin III feedback layout");
+                rt.anchorMin = new Vector2(rt.anchorMin.x, y0); rt.anchorMax = new Vector2(rt.anchorMax.x, y1);
+            }
+            var fb = Find("FeedbackBox");
+            if (fb == null) return "FeedbackBox missing.";
+            Place(Find("CodeEditor"), 0.475f, 0.885f);
+            Place(Find("Status"), 0.435f, 0.47f);
+            Place(fb, 0.13f, 0.425f);
+            var icon = (RectTransform)fb.Find("Icon");
+            if (icon != null) { Undo.RecordObject(icon, "Icon"); icon.anchorMin = new Vector2(0.015f, 0.8f); icon.anchorMax = new Vector2(0.05f, 0.95f); }
+
+            var viewport = (RectTransform)fb.Find("FeedbackViewport");
+            var text = fb.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (viewport == null)
+            {
+                viewport = Rect("FeedbackViewport", fb, 0.06f, 0.03f, 1f, 0.97f);
+                viewport.offsetMax = new Vector2(-24, 0);
+                Undo.RegisterCreatedObjectUndo(viewport.gameObject, "Feedback viewport");
+                Undo.AddComponent<RectMask2D>(viewport.gameObject);
+                Undo.SetTransformParent(text.transform, viewport, "Feedback content");
+                var bar = BuildScrollbar(fb);
+                Undo.RegisterCreatedObjectUndo(bar.gameObject, "Feedback scrollbar");
+                var scroll = Undo.AddComponent<ScrollRect>(fb.gameObject);
+                scroll.horizontal = false; scroll.vertical = true; scroll.movementType = ScrollRect.MovementType.Clamped;
+                scroll.scrollSensitivity = 30; scroll.viewport = viewport; scroll.content = text.rectTransform;
+                scroll.verticalScrollbar = bar; scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+                var fitter = Undo.AddComponent<ContentSizeFitter>(text.gameObject);
+                fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize; fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            }
+            Undo.RecordObject(text, "Feedback text");
+            var trt = text.rectTransform;
+            trt.anchorMin = new Vector2(0, 1); trt.anchorMax = new Vector2(1, 1); trt.pivot = new Vector2(0.5f, 1);
+            trt.anchoredPosition = Vector2.zero; trt.sizeDelta = new Vector2(0, trt.sizeDelta.y);
+            text.enableAutoSizing = false; text.fontSize = 23; text.lineSpacing = 6; text.paragraphSpacing = 10;
+            text.alignment = TextAlignmentOptions.TopLeft; text.textWrappingMode = TextWrappingModes.Normal;
+            text.margin = new Vector4(8, 10, 10, 10); text.raycastTarget = false;
+
+            var tutorBox = surface.Find("TutorBox");
+            if (tutorBox != null && tutorBox.gameObject.activeSelf) { Undo.RecordObject(tutorBox.gameObject, "Hide tutor box"); tutorBox.gameObject.SetActive(false); }
+            return "Feedback layout applied (single scrolling area, editor 0.475-0.885, feedback 0.13-0.425).";
         }
 
         static RectTransform Rect(string name, Transform parent, float x0, float y0, float x1, float y1)
