@@ -2649,3 +2649,10 @@ Experiment configuration (owner, reduced): every participant uses the Magic Tuto
 - Verified (Play Mode, MainMenu, Cloud, no paid requests): panel opens over the disabled menu; malformed code message; a fake well-formed code against the live (undeployed) server -> "can't be reached" + Retry, no code stored; Back -> menu interactive again; console clean. Screenshot `LocalBackups/Ruin3Previews/ParticipantAccess.png`.
 - Live checks after deployment (no AI inference): invalid code -> 401; the owner's valid code typed in the panel -> accepted, production loaded, storybook running; quota counter unchanged (total 54 before and after, via `db_admin.py usage`). Session rule: Replay kept the in-memory code, `ReturnToMainMenu()` cleared it. Console clean.
 - Not run: live 429 lockout (covered by backend tests), a player build. `AGENTS.md` added for Codex (points to CLAUDE.md and this handover).
+
+## 65. Participant administration (10 Dec 2026), committed
+
+- `E:\AIBackend\db_admin.py participants --csv <private CSV> --limit 35`: read-only (READ ONLY transaction, no schema creation) per-participant report: label, used AI calls, remaining, plus totals. Never prints codes, hashes or the database URL. Test `test_db_admin.py` (backend suite 68 OK); live read-only run against Neon with two throwaway unregistered codes returned 0/35 each (temp CSV deleted).
+- The full experiment workflow is in the backend `README.md`, "Running the participant experiment": batch generation (`admin_codes.py generate --count 50`), private CSV storage, registering/revoking hashes on Render, recommended Render variables (participant limit 35, daily 1800, total 2000-3000, auth failures 100, concurrency 6-8, `FYP_AI_MOCK=0`), shared Wi-Fi lockout risk, concurrency limits and the pre-experiment checklist.
+- **Not done (owner):** codes not generated; live Render settings unchanged; the multi-machine load test needs a few approved paid calls.
+- Claude development phase ends here; Audio Design is handed to Codex (`AGENTS.md`).
