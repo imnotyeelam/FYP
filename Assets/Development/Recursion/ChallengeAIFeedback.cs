@@ -128,7 +128,7 @@ namespace Fyp.Development.Recursion
             apply(Local(localHint) + ThinkingNote, false);
             LastPayload = JsonUtility.ToJson(data);
             RequestCount++;
-            routine = StartCoroutine(Run(version, key, data.protectedAnswer, LastPayload));
+            routine = StartCoroutine(Run(version, key, data.protectedAnswer, data.challengeId, LastPayload));
         }
 
         void Fill(ChallengeFeedbackRequest d, string localHint)
@@ -147,7 +147,7 @@ namespace Fyp.Development.Recursion
             d.errorType = Clip(d.errorType, 60); d.localHint = Clip(d.localHint, 300);
             d.protectedAnswer = Clip(d.protectedAnswer, 120);
             // Some local hints name the answer; never hand those to the model (it would echo them).
-            if (Leaks(d.localHint, d.protectedAnswer)) d.localHint = null;
+            if (Discloses(d.localHint, d.protectedAnswer, d.challengeId)) d.localHint = null;
             d.currentStep = Mathf.Clamp(d.currentStep, 0, 100);
         }
 
@@ -163,7 +163,7 @@ namespace Fyp.Development.Recursion
             string.Join("|", d.challengeId, d.question, d.phase, d.parameters, d.errorType,
                 Regex.Replace(d.playerAnswer ?? "", @"\s+", "").ToLowerInvariant());
 
-        IEnumerator Run(int requestVersion, string key, string protectedAnswer, string json)
+        IEnumerator Run(int requestVersion, string key, string protectedAnswer, string requestChallenge, string json)
         {
             ChallengeFeedbackSource source;
             string text = null, failureNote;
@@ -189,7 +189,7 @@ namespace Fyp.Development.Recursion
                     else if (parsed.source == "withheld") source = ChallengeFeedbackSource.Withheld;
                     else if (string.IsNullOrWhiteSpace(parsed.feedback) || (parsed.source != "openai" && parsed.source != "mock"))
                         source = ChallengeFeedbackSource.InvalidResponse;
-                    else if (Leaks(parsed.feedback, protectedAnswer) || Reveals(parsed.feedback, revealGuards)) source = ChallengeFeedbackSource.Withheld;
+                    else if (Discloses(parsed.feedback, protectedAnswer, requestChallenge) || Reveals(parsed.feedback, revealGuards)) source = ChallengeFeedbackSource.Withheld;
                     else { source = parsed.source == "mock" ? ChallengeFeedbackSource.Mock : ChallengeFeedbackSource.LiveAI; text = parsed.feedback.Trim(); }
                 }
             }
@@ -214,6 +214,55 @@ namespace Fyp.Development.Recursion
         /// <summary>Prefixes a deterministic local hint with the local label (once; empty stays empty).</summary>
         public static string Local(string hint) =>
             string.IsNullOrEmpty(hint) || hint.StartsWith(LocalLabel) ? hint : LocalLabel + hint;
+
+        /// <summary>Multiple-choice challenges with every option visible: naming the correct call while explaining is
+        /// allowed; only telling the player which option to pick is withheld. Mirrors the backend
+        /// (server.py SELECTION_POLICY_CHALLENGES / directs_selection); keep both pattern lists identical.</summary>
+        public static readonly HashSet<string> SelectionPolicyChallenges = new HashSet<string> { "Ruin01Bridge" };
+        const string SelectVerbs = "(choose|pick|select|click|tap|go with|opt for)";
+        static readonly string[] SelectionPatterns =
+        {
+            @"\b(correct|right|proper|expected)\s+(answer|option|choice|step|move|one)\s*(is|would be|should be|=|:)",
+            @"\b(is|would be|must be)\s+(the\s+)?(correct|right|proper|expected)\s+(answer|option|choice|one|step)\b",
+            @"\bthe\s+answer\s+(is|would be|should be)\b",
+            @"\byou('ll|\s+will)?\s+(should|need to|must|want to|have to|ought to)\s+" + SelectVerbs + @"\b",
+            @"(^|[.!?:;]\s*)" + SelectVerbs + @"\b",
+        };
+        static readonly string[] SelectionTargetPatterns =   // {T} = the correct option's call or text
+        {
+            @"\b(choose|pick|select|click|tap|go with|opt for|press|answer with|mark)\b[^.!?]{0,40}{T}",
+            @"\b(try|use)\s+{T}",
+            @"\bnext\b[^.!?]{0,25}?\b(is|will be|should be|would be|must be|=|:)\s*(to\s+)?(call\s+|run\s+)?{T}",
+            @"{T}[^.!?]{0,25}\b(comes|runs|happens|goes|executes|is|should be|must be)\s+next\b",
+            @"{T}\s*(next|now)\b",
+            @"{T}\s*(is|would be)\s+(the\s+)?(answer|one|option|choice)\b",
+        };
+
+        static string NormaliseChoiceText(string text)
+        {
+            text = Regex.Replace((text ?? "").ToLowerInvariant(), @"\s+", " ").Trim();
+            return Regex.Replace(Regex.Replace(text, @"\s*\(\s*", "("), @"\s*\)", ")");
+        }
+
+        /// <summary>True when a multiple-choice reply tells the player which option to pick or states it is correct.</summary>
+        public static bool DirectsSelection(string reply, string protectedAnswer)
+        {
+            if (string.IsNullOrWhiteSpace(reply)) return false;
+            string text = NormaliseChoiceText(reply);
+            foreach (var p in SelectionPatterns) if (Regex.IsMatch(text, p)) return true;
+            string target = NormaliseChoiceText(protectedAnswer);
+            if (target.Length == 0) return false;
+            string t = Regex.Escape(target);
+            foreach (var p in SelectionTargetPatterns) if (Regex.IsMatch(text, p.Replace("{T}", t))) return true;
+            return false;
+        }
+
+        /// <summary>The challenge's answer-protection policy: selection directives for the multiple-choice bridge,
+        /// the strict protected-answer check (Leaks) for every other challenge.</summary>
+        public static bool Discloses(string reply, string protectedAnswer, string challenge) =>
+            challenge != null && SelectionPolicyChallenges.Contains(challenge)
+                ? DirectsSelection(reply, protectedAnswer)
+                : Leaks(reply, protectedAnswer);
 
         public static bool Leaks(string reply, string protectedAnswer)
         {
