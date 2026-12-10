@@ -359,7 +359,7 @@ namespace Fyp.Development.Recursion
             BeginJumpTrail();
             yield return Travel(from, to, secondsPerLeap, overshoot ? overshootArcHeight : leapArcHeight);
             if (jumpTrail != null) jumpTrail.emitting = false;
-            RestoreLocomotionAnimation();
+            if (!landingBlended) RestoreLocomotionAnimation();
             performed++;
             HideAllPlatforms();
             if (!overshoot) magicTriggers[index].RevealAtFeet(player.position);
@@ -569,9 +569,16 @@ namespace Fyp.Development.Recursion
             characterController.enabled = controllerBefore;
         }
 
+        // The Running Jump clip ends with the body about 0.8 m low (root height baked from the centre of mass), so
+        // blending to locomotion only after touchdown visibly lifted the player back up on every platform. The blend
+        // now starts during the descent and finishes at touchdown, so each leap lands upright and flows into the next.
+        const float LandingBlendStart = .7f;
+        bool landingBlended;
+
         IEnumerator Travel(Vector3 from, Vector3 to, float seconds, float arc)
         {
             float elapsed = 0;
+            landingBlended = false;
             bool animationObserved = false;
             var direction = to - from;
             direction.y = 0;
@@ -581,6 +588,11 @@ namespace Fyp.Development.Recursion
                 if (IsJumpAnimationActive) animationObserved = true;
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / seconds);
+                if (!landingBlended && t >= LandingBlendStart && animator != null && animator.runtimeAnimatorController != null)
+                {
+                    landingBlended = true;
+                    animator.CrossFadeInFixedTime(LocomotionState, Mathf.Max(animationBlendSeconds, (1f - t) * seconds), 0, 0f);
+                }
                 float ease = t * t * (3f - 2f * t);
                 player.position = Vector3.Lerp(from, to, ease) + Vector3.up *
                     (arc * Mathf.Sin(Mathf.PI * t));
