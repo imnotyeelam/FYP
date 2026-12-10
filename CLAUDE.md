@@ -2,10 +2,10 @@
 
 Read `FYP_HANDOVER.md` before modifying anything. It documents the audited baseline, exact progression rules, known camera wiring issue, historical checks, and pending manual tests. Verify current source/scene state before relying on historical reports.
 
-## Current checkpoint and development order (owner, 9 Dec 2026)
+## Current checkpoint and development order (owner, 10 Dec 2026)
 
-- Checkpoint: commit "Complete storyline, cinematics and interaction polish" on `fyp2-claude-development`. It contains the approved storyline (storybook, cinematics, Ancient Tree dialogue with typewriter input, objective HUD, ending) and the final playtest interaction fixes. See `FYP_HANDOVER.md` sections 47-49.
-- Next phases, in order: **Visual Polish** (see handover section 48), then **Ruin III**, **Audio Design**, **Menu Systems** and **release preparation**. Do not start a phase until the owner asks.
+- Checkpoint: **Gameplay Feature Freeze** on `fyp2-claude-development` (see `FYP_HANDOVER.md` section 62). Story, all three ruins, the final ending and the live Magic Tutor (backend `ec2619f` on Render) are complete and approved.
+- Next phases, in order: **Audio Design**, **Main Menu and Settings**, backend/participant access integration, standalone build and full playtest, participant evaluation. Do not start a phase until the owner asks.
 
 ## Permanent workflow (owner rule, 7 Dec 2026)
 
