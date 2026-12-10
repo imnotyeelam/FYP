@@ -75,6 +75,7 @@ namespace Fyp.Development.Story.EditorTools
 
             var controller = new GameObject("MainMenu").AddComponent<MainMenu>();
             controller.group = group; controller.startButton = start; controller.exitButton = exit;
+            controller.startGate = AccessPanel(blessing, canvasGo.transform);
 
             bool saved = EditorSceneManager.SaveScene(menu, MenuScenePath);
             EditorSceneManager.CloseScene(menu, true);
@@ -85,6 +86,69 @@ namespace Fyp.Development.Story.EditorTools
                 if (s.path != MenuScenePath && s.path != GameScenePath) scenes.Add(new EditorBuildSettingsScene(s.path, false));
             EditorBuildSettings.scenes = scenes.ToArray();
             return $"MainMenu scene saved={saved}; build order: {string.Join(", ", scenes.ConvertAll(s => System.IO.Path.GetFileNameWithoutExtension(s.path) + (s.enabled ? "" : " (off)")))}";
+        }
+
+        /// <summary>Participant access panel (the menu's start gate), styled like the Guardian's Blessing panel.
+        /// A sibling of the menu group so the menu can be disabled while it is open.</summary>
+        static ParticipantAccessPanel AccessPanel(AncientTreeBlessing blessing, Transform canvas)
+        {
+            var root = Rect("ParticipantAccess", canvas, Vector2.zero, Vector2.one);
+            var group = root.gameObject.AddComponent<CanvasGroup>();
+            Image templateDim = null, templatePaper = null;
+            foreach (var i in blessing.group.GetComponentsInChildren<Image>(true))
+            {
+                if (i.name == "Dim") templateDim = i;
+                if (i.name == "Panel") templatePaper = i;
+            }
+            var dim = Rect("Dim", root, Vector2.zero, Vector2.one).gameObject.AddComponent<Image>();
+            dim.color = templateDim != null ? templateDim.color : new Color(.03f, .05f, .08f, .55f);
+            var paperRt = Rect("Panel", root, new Vector2(.31f, .27f), new Vector2(.69f, .73f));
+            var paper = paperRt.gameObject.AddComponent<Image>();
+            if (templatePaper != null) { paper.sprite = templatePaper.sprite; paper.type = templatePaper.type; }
+            var font = blessing.titleText.font; var ink = blessing.bodyText.color;
+
+            var title = Text("Title", paperRt, new Vector2(.08f, .76f), new Vector2(.92f, .92f), font, "Participant Access", 50, ink);
+            title.fontStyle = FontStyles.Bold;
+            var status = Text("Status", paperRt, new Vector2(.1f, .53f), new Vector2(.9f, .75f), font, "", 27, ink);
+            status.textWrappingMode = TextWrappingModes.Normal;
+
+            var input = TMP_DefaultControls.CreateInputField(new TMP_DefaultControls.Resources()).GetComponent<TMP_InputField>();
+            input.name = "CodeInput";
+            var irt = (RectTransform)input.transform; irt.SetParent(paperRt, false);
+            irt.anchorMin = new Vector2(.12f, .36f); irt.anchorMax = new Vector2(.88f, .5f); irt.offsetMin = irt.offsetMax = Vector2.zero;
+            input.GetComponent<Image>().color = new Color(1f, .98f, .93f, 1f);
+            input.characterLimit = 40; input.lineType = TMP_InputField.LineType.SingleLine;
+            input.characterValidation = TMP_InputField.CharacterValidation.None;
+            foreach (var t in input.GetComponentsInChildren<TMP_Text>(true))
+            {
+                t.font = font; t.fontSize = 34; t.alignment = TextAlignmentOptions.Center; t.color = ink;
+            }
+            if (input.placeholder is TMP_Text ph) { ph.text = "XXXXX-XXXXX-XXXXX-XXXXX"; ph.color = new Color(ink.r, ink.g, ink.b, .35f); }
+
+            var cont = Button(blessing.replayButton.gameObject, paperRt, "ContinueButton", "Continue", .1f, .26f);
+            var back = Button(blessing.replayButton.gameObject, paperRt, "BackButton", "Back", .1f, .26f);
+            Place(cont, .53f, .88f); Place(back, .12f, .47f);
+
+            var panel = root.gameObject.AddComponent<ParticipantAccessPanel>();
+            panel.group = group; panel.codeInput = input; panel.statusText = status;
+            panel.continueButton = cont; panel.backButton = back;
+            panel.continueLabel = cont.GetComponentInChildren<TMP_Text>(true);
+            group.alpha = 0f; group.interactable = group.blocksRaycasts = false;
+            return panel;
+        }
+
+        static void Place(Button b, float xMin, float xMax)
+        {
+            var rt = (RectTransform)b.transform;
+            rt.anchorMin = new Vector2(xMin, rt.anchorMin.y); rt.anchorMax = new Vector2(xMax, rt.anchorMax.y);
+        }
+
+        static TextMeshProUGUI Text(string name, Transform parent, Vector2 min, Vector2 max, TMP_FontAsset font, string text, float size, Color color)
+        {
+            var t = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
+            t.font = font; t.text = text; t.fontSize = size; t.color = color;
+            t.alignment = TextAlignmentOptions.Center; t.raycastTarget = false;
+            return t;
         }
 
         static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)

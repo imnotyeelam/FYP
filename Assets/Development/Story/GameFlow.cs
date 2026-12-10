@@ -18,7 +18,15 @@ namespace Fyp.Development.Story
 
         public static bool StartAdventure() => Load(GameScene);
         public static bool Replay() => Load(GameScene);
-        public static bool ReturnToMainMenu() => Load(MainMenuScene);
+        /// <summary>Ends the participant's session: the in-memory access code is cleared (several participants may
+        /// share one computer), so the next Start Adventure asks for a code again. Server-side quotas are untouched.
+        /// Replay keeps the code.</summary>
+        public static bool ReturnToMainMenu()
+        {
+            if (!Application.CanStreamedLevelBeLoaded(MainMenuScene)) return Load(MainMenuScene);
+            Fyp.Development.AI.AIParticipantAccess.Clear();
+            return Load(MainMenuScene);
+        }
 
         static bool Load(string scene)
         {

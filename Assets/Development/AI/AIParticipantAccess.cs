@@ -54,6 +54,21 @@ namespace Fyp.Development.AI
         /// <summary>Format check only (same rules as the backend). Never logs the input.</summary>
         public static bool IsWellFormed(string raw) => Normalize(raw) != null;
 
+        /// <summary>POST /auth/check for a code typed on the start screen (no quota, no AI). Returns null when the
+        /// code is malformed. The code goes only into the request header; it is not stored until SetCode.</summary>
+        public static UnityWebRequest CreateAccessCheck(string raw, int timeoutSeconds)
+        {
+            string normalized = Normalize(raw);
+            if (normalized == null) return null;
+            var request = new UnityWebRequest(AIBackendConfig.AuthCheckUrl, UnityWebRequest.kHttpVerbPOST)
+            {
+                downloadHandler = new DownloadHandlerBuffer(),
+                timeout = Mathf.Clamp(timeoutSeconds, 1, 120),
+            };
+            request.SetRequestHeader(AIBackendConfig.ParticipantHeader, normalized);
+            return request;
+        }
+
         internal static void ApplyHeader(UnityWebRequest request)
         {
             if (HasCode) request.SetRequestHeader(AIBackendConfig.ParticipantHeader, code);

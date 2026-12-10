@@ -63,6 +63,7 @@ namespace Fyp.Development.AI
         public static string BaseUrl => Mode == AIBackendMode.Cloud ? CloudBaseUrl : LocalBaseUrl;
         public static string FeedbackUrl => BaseUrl.TrimEnd('/') + "/feedback";
         public static string HealthUrl => BaseUrl.TrimEnd('/') + "/health";
+        public static string AuthCheckUrl => BaseUrl.TrimEnd('/') + "/auth/check";
 
         /// <summary>The cloud backend always requires a participant code; the local development backend does not.</summary>
         public static bool RequiresParticipantCode => Mode == AIBackendMode.Cloud;

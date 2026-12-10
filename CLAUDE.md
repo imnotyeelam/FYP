@@ -4,8 +4,8 @@ Read `FYP_HANDOVER.md` before modifying anything. It documents the audited basel
 
 ## Current checkpoint and development order (owner, 10 Dec 2026)
 
-- Checkpoint: **Gameplay Feature Freeze** on `fyp2-claude-development` (see `FYP_HANDOVER.md` section 62). Story, all three ruins, the final ending and the live Magic Tutor (backend `ec2619f` on Render) are complete and approved.
-- Next phases, in order: **Audio Design**, **Main Menu and Settings**, backend/participant access integration, standalone build and full playtest, participant evaluation. Do not start a phase until the owner asks.
+- Checkpoint: **Participant Access** on `fyp2-claude-development` (see `FYP_HANDOVER.md` sections 62-64). Gameplay is feature-frozen; Main Menu scene, seamless opening, Replay/Main Menu navigation and participant access (backend `/auth/check`, Render) are complete and approved. Every participant uses the Magic Tutor and must enter a valid code; Replay keeps the in-memory code, Main Menu clears it. No survey, analytics, Settings or Credits.
+- Next phases, in order: **Audio Design** (handed to Codex, see `AGENTS.md`), standalone build and full playtest (handover "Remaining release tests"), participant evaluation. Do not start a phase until the owner asks.
 
 ## Permanent workflow (owner rule, 7 Dec 2026)
 
