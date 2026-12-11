@@ -2959,3 +2959,20 @@ Presentation only. No change to progression, lesson state, validation, UI, AI, b
   - 4.5 m drop onto solid ground at z -22 inside the footprint: pose at 0.11 s, landed at 0.78 s and returned to Locomotion, no recovery.
   - Bridge controller state identical; controller and movement enabled afterwards; compile clean; only the existing cursor-texture warning.
 - **Not verified:** a keyboard-driven walk-off (simulated by teleport); the player has no jump key, so the "normal jump" case is covered by the solid-ground drop test.
+
+## 74. Release configuration checkpoint (owner, 11 Dec 2026)
+
+Audio Phases 1-3, Phase 4A and Phase 4B are approved after the owner's manual playtest; the game is feature-frozen. The approved work was committed as `016bf5c`.
+
+Release configuration (no gameplay, learning content, UI layout, audio or backend change):
+- **Player Settings:** Company `imnotyeelam`, Product **The Broken Portal** (build window title and executable name), Version `1.0.0` (was 0.1.0). The default cursor stays the owner's chosen Bamao `icon_cursor left.png`, hotspot (0, 0).
+- **Cursor warning fixed:** "Invalid texture used for cursor" came from the cursor texture being imported as a compressed, non-readable Sprite. Its importer now has Read/Write on and compression None, giving RGBA32 at 67x67. Mipmaps were already off and alpha-is-transparency already on. It stays a Sprite, so the vendor `BamaoScene` reference is unaffected, and its appearance is unchanged. Unity upgraded the `.meta` serialization on reimport (v3 -> v4, iPhone -> iOS). Play Mode now starts with no warnings.
+- **Owner's Main Menu tweaks committed:**
+  - Title moved down 76 px with a warmer cream colour.
+  - Buttons raised 26 / 58 px.
+  - Text outline 0.2 -> 0.59.
+  - TMP colour re-sync.
+- **TMP fallback asset:** the runtime-generated glyph-pair (kerning) records in `LiberationSans SDF - Fallback.asset` are committed.
+- **`.gitignore`:** now ignores `/Build.zip`. The local archive is kept on disk and is not committed.
+
+Not yet done: the standalone build and full playtest ("Remaining release tests"), then participant evaluation.
