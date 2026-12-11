@@ -33,12 +33,12 @@ namespace Fyp.Development.Recursion
         public Ruin02PracticeLesson()
         {
             Questions=new List<Ruin02PracticeQuestion> {
-                new Ruin02PracticeQuestion("ruin02.call.4","What recursive call executes next?","sealMagic(3)",1,13,"The recursive argument is n - 1. The caller keeps n = 4 while new frames descend."),
+                new Ruin02PracticeQuestion("ruin02.call.4","What recursive call executes next?","sealMagic(3)",1,13,"Read the recursive call in the highlighted code: which argument does the current frame pass? The caller keeps its own n while new frames descend."),
                 new Ruin02PracticeQuestion("ruin02.base.0","At n = 0, what statement executes?","return",13,15,"The base case stops new calls before any absorbMagic operation."),
                 new Ruin02PracticeQuestion("ruin02.absorb.1","Back in sealMagic(1): what executes now?","absorbMagic(1)",15,18,"After the smaller call returns, the waiting call uses its own n."),
                 new Ruin02PracticeQuestion("ruin02.absorb.2","Back in sealMagic(2): what executes now?","absorbMagic(2)",18,21,"The stack unwinds from the most recent unfinished caller."),
                 new Ruin02PracticeQuestion("ruin02.absorb.3","Back in sealMagic(3): what executes now?","absorbMagic(3)",21,24,"Continue with the caller that was waiting for sealMagic(2)."),
-                new Ruin02PracticeQuestion("ruin02.absorb.4","Back in sealMagic(4): what executes now?","absorbMagic(4)",24,27,"The original caller resumes last, using its own n = 4.")
+                new Ruin02PracticeQuestion("ruin02.absorb.4","Back in sealMagic(4): what executes now?","absorbMagic(4)",24,27,"The original caller resumes last and uses its own n.")
             }.AsReadOnly();
             if(Trace.Steps.Count!=28)throw new InvalidOperationException("Ruin 2 trace must have 28 checkpoints.");
             var phases=new[]{RecursionPhase.Check,RecursionPhase.BaseCase,RecursionPhase.Resume,RecursionPhase.Resume,RecursionPhase.Resume,RecursionPhase.Resume};

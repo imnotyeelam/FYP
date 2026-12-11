@@ -71,6 +71,7 @@ namespace Fyp.Development.Recursion
         public void InteractFromShared()
         {
             if(!CanSharedInteract)return;
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.MagicStoneActivation);
             if(!GuidedLessonCompleted){GuidedSimulationUi?.Open();return;}
             Open();
         }
@@ -140,6 +141,7 @@ namespace Fyp.Development.Recursion
             if(result.Status==PracticeSubmissionStatus.Correct || result.Status==PracticeSubmissionStatus.Incorrect || result.Status==PracticeSubmissionStatus.UnknownAnswer)
             {
                 feedback=result.Feedback;incorrect=result.Status==PracticeSubmissionStatus.Incorrect;
+                if(result.Status!=PracticeSubmissionStatus.UnknownAnswer)Fyp.Development.Audio.FypSfx.Play(incorrect?Fyp.Development.Audio.SfxId.AnswerWrong:Fyp.Development.Audio.SfxId.AnswerCorrect);
                 if(incorrect && aiFeedback!=null)
                 {
                     var decision=CurrentDecision;var picked=decision?.Answers.FirstOrDefault(a=>a.Id==answerId);

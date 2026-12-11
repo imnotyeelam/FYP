@@ -33,7 +33,7 @@ namespace Fyp.Development.Recursion
         public string SharedHint => "Press [E] to Observe Recursion";
         public void InteractFromShared()
         {
-            if (useSharedInteraction && CanSharedInteract) Open();
+            if (useSharedInteraction && CanSharedInteract) { Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.MagicStoneActivation); Open(); }
         }
 
         private RecursionPlayback playback;

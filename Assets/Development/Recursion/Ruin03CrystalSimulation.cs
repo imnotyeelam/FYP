@@ -154,6 +154,8 @@ namespace Fyp.Development.Recursion
                 {
                     int i = e.Crystal - 1;
                     Burst(i);
+                    // Same sound, rising pitch by actual awakening order (new playback per run = reset on restart).
+                    Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.CrystalAwakening, AwakeningPitch(Playback.Awakened.Count - 1));
                     for (float t = 0f; t < awakenGlow;) { if (!Paused) { t += Time.unscaledDeltaTime; SetGlow(i, Mathf.SmoothStep(0f, 1f, t / awakenGlow)); Pop(i, t / awakenGlow); } yield return null; }
                     SetGlow(i, 1f); Pop(i, 1f);
                     yield return Wait(Mathf.Max(0f, awakenStep - awakenGlow));
@@ -184,6 +186,9 @@ namespace Fyp.Development.Recursion
             ReleaseControl(false);
         }
 
+        static readonly float[] AwakeningPitches = { 1f, 1.122f, 1.26f, 1.498f, 1.682f };
+        static float AwakeningPitch(int order) => AwakeningPitches[Mathf.Clamp(order, 0, AwakeningPitches.Length - 1)];
+
         float Duration(SpellTraceEvent e) =>
             e.Kind == SpellTraceKind.Call ? callStep : e.Kind == SpellTraceKind.BaseCase ? baseCasePause : e.Kind == SpellTraceKind.Return ? returnStep : awakenStep;
 
@@ -199,6 +204,7 @@ namespace Fyp.Development.Recursion
             if (phaseText != null) phaseText.text = Ruin03TracePlayback.PhaseLabel(SimulationPhase.Complete);
             if (phaseAccent != null) phaseAccent.color = BaseAccent;
             if (actionText != null) actionText.text = "Call stack empty  |  5 of 5 crystals awake";
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.CrystalEnergy);   // collective release
             if (completionCard != null) completionCard.SetActive(true);
             if (completionText != null) completionText.text = "The ancient crystals are awake!\n<size=80%>Every call returned in order, and the call stack is empty.</size>";
             if (pauseButton != null) pauseButton.interactable = false;

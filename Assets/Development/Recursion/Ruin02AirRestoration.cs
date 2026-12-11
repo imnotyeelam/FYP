@@ -173,6 +173,7 @@ namespace Fyp.Development.Recursion
             projectile.transform.position = definition.focusMarker.position;
             cameraRig.Track(1f, definition.focusMarker.position, definition.cameraEndView);
             RestoreAppearance(entry); definition.chaoticOrb.SetActive(false); entry.restored = true;
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.StaffActivation);
             foreach (var particles in projectile.GetComponentsInChildren<ParticleSystem>(true))
                 particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             yield return cameraRig.Focus(definition.focusMarker.position, focusSeconds);

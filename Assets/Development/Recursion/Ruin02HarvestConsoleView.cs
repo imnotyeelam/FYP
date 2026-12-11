@@ -70,15 +70,16 @@ namespace Fyp.Development.Recursion
                 if (i < lines.Length - 1) text.Append('\n');
             }
             // Teaching definitions of the two helpers the spell calls (same meaning as HelperNote: hasCrop is true when
-            // plot n of the row holds a carrot; collectCrop harvests it). The code well scrolls to show them.
+            // plot p of row r holds a carrot; collectCrop harvests it). The code well scrolls to show them. Neutral
+            // parameter names, so the definitions explain the helpers without spelling out the Row 3 expression.
             string[] helpers =
             {
-                "bool hasCrop(int row, int n) {",
-                "    return plot[row][n] == CARROT;",
+                "bool hasCrop(int r, int p) {",
+                "    return plot[r][p] == CARROT;",
                 "}",
                 "",
-                "void collectCrop(int row, int n) {",
-                "    plot[row][n] = EMPTY;",
+                "void collectCrop(int r, int p) {",
+                "    plot[r][p] = EMPTY;",
                 "}"
             };
             text.Append("\n\n" + FypUiTheme.LineNumberTag + "// helpers</color>");

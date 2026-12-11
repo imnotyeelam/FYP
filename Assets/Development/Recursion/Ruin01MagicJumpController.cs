@@ -224,6 +224,7 @@ namespace Fyp.Development.Recursion
                         ? "magicJump(" + bad + ") is not supported here. To keep the spell safe, choose a whole number from 0 to " + MaxN + "."
                         : "\"" + raw + "\" is not a whole number. Enter only the starting value of n (0 to " + MaxN + ").",
                     FeedbackKind.Incorrect);
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerWrong);
                 return;
             }
             requested = n;
@@ -266,6 +267,7 @@ namespace Fyp.Development.Recursion
                 PlaceSafely(destinations[destinations.Length - 1], false);
                 SetCircle(true);
                 completed = true;
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerCorrect);
                 SetStatus("Exact landing! magicJump(" + requested + ") made " + performed + " leaps and stopped inside the golden circle. " +
                     "Every frame returned, so the call stack is empty. The challenge is complete.", FeedbackKind.Correct);
                 yield return new WaitForSeconds(resultHoldSeconds);
@@ -274,6 +276,7 @@ namespace Fyp.Development.Recursion
                 closeButton.interactable = true;
                 ExitSimulationCamera(true);
                 Close();
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.RuinComplete);   // Ruin I complete (bridge + exact landing); reward queue staggers it
                 LandedSuccessfully?.Invoke();
                 yield break;
             }
@@ -283,6 +286,7 @@ namespace Fyp.Development.Recursion
                 result = "magicJump(0) reached the base case immediately: n == 0 returns before any call or leap, so you did not move. " +
                     "Try a larger starting value of n.";
                 SetStatus(result, FeedbackKind.Incorrect);
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerWrong);
                 yield return new WaitForSeconds(resultHoldSeconds * .6f);
             }
             else if (performed < destinations.Length)
@@ -292,6 +296,7 @@ namespace Fyp.Development.Recursion
                     " - one per returning frame - and the stack emptied above the canyon. You have not reached the golden circle. " +
                     "Try a different starting value of n.";
                 SetStatus(result, FeedbackKind.Incorrect);
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerWrong);
                 yield return FallAndRecover();   // keeps falling, fades out, resets at the start while black, fades in
             }
             else
@@ -301,6 +306,7 @@ namespace Fyp.Development.Recursion
                 result = "Well done! You crossed the canyon with " + performed + " jumps, but you went beyond the intended destination. " +
                     "Try adjusting the initial value of n to reach the exact target.";
                 SetStatus(result, FeedbackKind.Hint);
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerWrong);   // overshoot: safe, but not the solution
                 yield return new WaitForSeconds(resultHoldSeconds);
             }
             ClearJumpTrail();
@@ -357,12 +363,13 @@ namespace Fyp.Development.Recursion
             SetStatus("Back in magicJump(" + n + "): its call returned, so perform leap " + (index + 1) + ".", FeedbackKind.Info);
             PlayRunningJumpAnimation();
             BeginJumpTrail();
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.JumpTrail);   // one per real leap, in sync with Travel
             yield return Travel(from, to, secondsPerLeap, overshoot ? overshootArcHeight : leapArcHeight);
             if (jumpTrail != null) jumpTrail.emitting = false;
             if (!landingBlended) RestoreLocomotionAnimation();
             performed++;
             HideAllPlatforms();
-            if (!overshoot) magicTriggers[index].RevealAtFeet(player.position);
+            if (!overshoot) { magicTriggers[index].RevealAtFeet(player.position); Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.PlatformAppear); }
             frames.RemoveAt(frames.Count - 1);
             SetStatus("magicJump(" + n + ") finished leap " + performed + " and returned" +
                 (frames.Count > 0 ? " to magicJump(" + frames[frames.Count - 1] + ")." : ". The stack is empty."), FeedbackKind.Info);

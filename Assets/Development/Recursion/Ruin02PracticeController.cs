@@ -58,6 +58,7 @@ namespace Fyp.Development.Recursion
         {
             Debug.Log("[Ruin02 Interaction] Practice callback received. "+InteractionDiagnostic,this);
             if(!CanSharedInteract){Debug.LogWarning("[Ruin02 Interaction] Practice callback blocked: "+InteractionDiagnostic,this);return;}
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.MagicStoneActivation);
             if(!GuidedLessonCompleted)
             {
                 Debug.Log("[Ruin02 Interaction] Prerequisite incomplete; requesting standalone guided UI.",this);
@@ -137,6 +138,7 @@ namespace Fyp.Development.Recursion
             CancelFeedback();
             if(result.Status==Ruin02AnswerStatus.Incorrect)
             {
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerWrong);
                 incorrect=true;
                 int count=attempts.TryGetValue(q.Id,out var previous)?previous+1:1;
                 attempts[q.Id]=count;
@@ -161,6 +163,7 @@ namespace Fyp.Development.Recursion
             }
             else if(result.Status==Ruin02AnswerStatus.Correct)
             {
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerCorrect);
                 incorrect=false;message=result.Message;LastFeedbackSource=Ruin02FeedbackSource.LocalFallback;
                 if(session.RequiresCallDownContinue)
                     message="Observe the next call and stack frame, then press Continue.";

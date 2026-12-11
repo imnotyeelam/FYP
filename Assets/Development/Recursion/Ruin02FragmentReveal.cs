@@ -86,6 +86,7 @@ namespace Fyp.Development.Recursion
             if (revealed) return;
             revealed = true;
             fragmentVisual.SetActive(true);
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.RuinComplete);   // Ruin II complete (staffs + farm)
             // Shown once: Reveal() is guarded by 'revealed'. Collection is still a separate E action.
             FragmentRewardToast.Show(confirmationText, revealMessage, revealMessageSeconds);
             Debug.Log("Ruin 2 Fragment of Returning Magic revealed after Staff Restoration and Magical Farm completion.", this);

@@ -5,7 +5,7 @@ Read `FYP_HANDOVER.md` before modifying anything. It documents the audited basel
 ## Current checkpoint and development order (owner, 10 Dec 2026)
 
 - Checkpoint: **Participant Access** on `fyp2-claude-development` (see `FYP_HANDOVER.md` sections 62-68). Gameplay is feature-frozen; Main Menu scene, seamless opening, Replay/Main Menu navigation and participant access (backend `/auth/check`, Render) are complete and approved. Every participant uses the Magic Tutor and must enter a valid code; Replay keeps the in-memory code, Main Menu clears it. No survey, analytics, Settings or Credits.
-- Next phases, in order: **Audio Design** (handed to Codex, see `AGENTS.md`), standalone build and full playtest (handover "Remaining release tests"), participant evaluation. Do not start a phase until the owner asks.
+- Next phases, in order: **Audio Design** (owner, 11 Dec 2026: Claude continues it instead of Codex; Phase 1 foundation + BGM, handover section 69; Phase 2 SFX + ambience + Final Portal BGM correction, section 70; Phase 3 listening polish, section 71; all await the owner's listening review), Phase 4A learning-experience refinement from external player feedback (answer-disclosure text fixes, Ruin III task wording; section 72), Phase 4B presentation polish (Ruin II beacon glow, Ruin I fall fade; section 73), standalone build and full playtest (handover "Remaining release tests"), participant evaluation. Do not start a phase until the owner asks.
 
 ## Permanent workflow (owner rule, 7 Dec 2026)
 
@@ -22,6 +22,7 @@ Read `FYP_HANDOVER.md` before modifying anything. It documents the audited basel
 - Runtime lesson/world code: `Assets/Development/Recursion/`, mainly namespace `Fyp.Development.Recursion`.
 - Pure models: `RecursionTrace.cs`, `BridgePracticeLesson.cs`, `Ruin02ReturnLesson.cs`, `Ruin02PracticeLesson.cs`, `RecursiveHarvestLesson.cs`. Keep them independent of Unity world state and AI.
 - Interaction contracts/selection: `Assets/Development/Interactions/`. Dispatcher: `Assets/Script_Level1/InteractionHintManager.cs`.
+- Audio: `Assets/Development/Audio/` (`FypAudioManager` persistent, self-bootstrapped from `Resources/FypAudioLibrary.asset`; `FypAudioMixer.mixer`; `Music/`; Editor tool "Tools/FYP/Audio/Build Audio Library"). Audio only reads game state and never gates progression; no audio objects live in either scene. Gameplay code triggers sounds only through one-line `FypSfx.Play(SfxId.X)` calls at real events (presentation only); add new sounds the same way, never from Update polling or panel visibility. Processed clips are rebuilt by "Tools/FYP/Audio/Reprocess SFX and Ambience" (segment table in `Audio/Editor/FypAudioProcessing.cs`).
 - Inventory/toast/finale: `Assets/Development/Progress/`. Restoration sequence: `Assets/Script_Level1/PortalRestorationController.cs`.
 - Player, cursor, books, teleport, legacy quiz and shared AI endpoint: `Assets/Script_Level1/`. Earlier countdown prototype: `Assets/Scripts/`.
 - Editor installers and bespoke Play checks: `Assets/Development/Recursion/Editor/`; scene dressing tools: `Assets/Development/Environment/Editor/`.

@@ -81,6 +81,9 @@ namespace Fyp.Development.Recursion
             startRotation = transform.rotation;
             elapsed = 0;
             moving = !immediate && !AtPose(pose);
+            // Audio (presentation only): a real animated move into the repaired pose. Initial placement (immediate),
+            // instant settles and moves back to the broken pose stay silent.
+            if (moving && repaired) Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.BridgeStone);
             if (!moving) Settle();
         }
 

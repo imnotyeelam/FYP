@@ -136,7 +136,7 @@ namespace Fyp.Development.Recursion
         /// <summary>New playthrough: scattered books, dormant floating books and runes. The crystal simulation's own state is separate.</summary>
         public void ResetToDormant()
         {
-            if (IsPlaying) { IsPlaying = false; DestroyEffects(); }
+            if (IsPlaying) { IsPlaying = false; DestroyEffects(); Fyp.Development.Audio.FypSfx.Stop(Fyp.Development.Audio.SfxId.BookFly, .3f); }
             if (books != null) foreach (var b in books) if (b != null && b.book != null) { b.book.SetPositionAndRotation(b.scatterPosition, b.scatterRotation); b.book.localScale = Vector3.one; }
             TakeFloatingFromAmbient();
             for (int i = 0; floatingBooks != null && i < floatingBooks.Length; i++)
@@ -177,6 +177,8 @@ namespace Fyp.Development.Recursion
             GiveFloatingToAmbient(restoredSway);
             IsPlaying = false;
             Restored = true;
+            Fyp.Development.Audio.FypSfx.Stop(Fyp.Development.Audio.SfxId.BookFly, .3f);   // a skip mid-flight ends it
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.RuinComplete);   // Ruin III complete
             try { RestorationCompleted?.Invoke(); } catch (Exception ex) { Debug.LogException(ex); }
         }
 
@@ -187,6 +189,9 @@ namespace Fyp.Development.Recursion
             ApplyGlows(t);
             ApplyWave(t, prev);
             ApplyBooks(t, prev);
+            // Audio (presentation only): once, as the first loose book lifts; real playback only (a skip lands via
+            // Finish with prev == t, so it never fires there).
+            if (withCamera && books != null && books.Length > 0 && Crossed(prev, t, booksLiftAt)) Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.BookFly);
             ApplyFormation(t);
             if (Crossed(prev, t, formationAt + formationSeconds) && effects != null && formationPivot != null)
                 effects.Emit(formationPivot.position, gold, 60, 2.2f, formationRadius * .8f);

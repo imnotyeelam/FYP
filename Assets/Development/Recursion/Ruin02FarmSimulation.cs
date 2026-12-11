@@ -138,6 +138,7 @@ namespace Fyp.Development.Recursion
 
         IEnumerator Collect(int row, int plot)
         {
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.CarrotHarvest);   // only plots with a carrot reach Collect
             var crop = crops[row, plot];
             float elapsed = 0f;
             while (elapsed < returnSeconds)

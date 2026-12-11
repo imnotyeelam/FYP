@@ -510,6 +510,7 @@ namespace Fyp.Development.Story
             var after = Find(StoryScript.K_BlessingGranted);
             if (dialogue != null && after != null) yield return dialogue.Play(after.speaker, after.lines);
             blessing.ApplyBlessed();
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.FragmentCollected);   // the Guardian's Blessing reward (presentation only)
             yield return StoryCamera.Wait(1.2f);
 
             // Fade to black, then the final ending (Replay / Main Menu) is revealed on black.

@@ -2656,7 +2656,7 @@ Experiment configuration (owner, reduced): every participant uses the Magic Tuto
 - `E:\AIBackend\db_admin.py participants --csv <private CSV> --limit 35`: read-only (READ ONLY transaction, no schema creation) per-participant report: label, used AI calls, remaining, plus totals. Never prints codes, hashes or the database URL. Test `test_db_admin.py` (backend suite 68 OK); live read-only run against Neon with two throwaway unregistered codes returned 0/35 each (temp CSV deleted).
 - The full experiment workflow is in the backend `README.md`, "Running the participant experiment": batch generation (`admin_codes.py generate --count 50`), private CSV storage, registering/revoking hashes on Render, recommended Render variables (participant limit 35, daily 1800, total 2000-3000, auth failures 100, concurrency 6-8, `FYP_AI_MOCK=0`), shared Wi-Fi lockout risk, concurrency limits and the pre-experiment checklist.
 - **Not done (owner):** codes not generated; live Render settings unchanged; the multi-machine load test needs a few approved paid calls.
-- Claude development phase ends here; Audio Design is handed to Codex (`AGENTS.md`).
+- Claude development phase ends here; Audio Design is handed to Codex (`AGENTS.md`). *(Superseded 11 Dec 2026: the owner decided Claude continues Audio Design; see section 69.)*
 
 ## 66. Ruin I bridge Magic Tutor answer policy (10 Dec 2026), backend deployed; Unity change awaiting owner approval (not committed)
 
@@ -2682,3 +2682,280 @@ Problem (owner playtest, P050): bridge replies were often withheld by the backen
 - **Ruin II "Seal the Magic" practice feedback** (`Development/UI/FypAdaptiveTextBox.cs` + `Development/UI/Editor/PracticeFeedbackLayoutTools.cs`, "Tools/FYP/UI/Apply Ruin II Practice Feedback Layout"): the 537 px parchment feedback box is now top-pinned and fits its text at runtime, 150 px minimum up to the original 537 px, 28 pt (auto-size only beyond the maximum). Check: short reply -> 150 px; ~110-word reply -> 411 px, 28 pt, no overflow. Screenshot `LocalBackups/Ruin3Previews/Ruin2_PracticeFeedback_Long.png` (panel opened without its controller, so other fields show placeholders).
 - **Ruin III** restored to the approved `4263210` layout and runtime (feedback 0.13-0.425, 23 pt); an interim compact version was reverted.
 - Not in this change: `MainMenu.unity` title position/colour edits and a regenerated TMP LiberationSans fallback atlas were already in the working tree (not made here).
+
+## 69. Audio Phase 1: foundation and background music (11 Dec 2026), implemented, awaiting owner approval (not committed)
+
+Owner decision: Claude continues Audio Design (previously assigned to Codex). Codex's read-only audit (12 Bamao UI WAVs, Final Portal using Coin Pop + Guitar-Gentle on one AudioSource, one AudioListener in production, none in MainMenu, no mixer) was re-checked: no audio work had happened since. Scope: BGM only; ambience and SFX are later phases. No gameplay, UI, scene, backend or package changes.
+
+- **Assets** (`Assets/Development/Audio/`): `Music/` holds copies of the owner's seven tracks renamed `BGM_MainMenu`, `BGM_Storyline`, `BGM_MainHub`, `BGM_Ruin1_Skyward`, `BGM_Ruin2_Tidewell`, `BGM_Ruin3_GuardiansTrial`, `BGM_AfterRuin3_Restoration` (.mp3; imported Streaming, Vorbis 0.6, load in background). `FypAudioMixer.mixer`: Master > Music, Ambience, SFX, UI (no exposed parameters yet). `Resources/FypAudioLibrary.asset` (`FypAudioLibrary`): mixer groups, music volume **0.20**, reference loudness -18 dBFS RMS, crossfade 2.5 s, learning duck x0.5 over 0.6 s, duck-ignored overlays (FinalPortalOverlay, Ruin03SimulationOverlay, GuardianBlessingOverlay) and one entry per track (clip, configurable volume, measured RMS).
+- **Loudness compensation** (whole-track RMS measured in Unity; gain = 10^((-18 - RMS)/20), clamp 0.1-2): MainMenu -14.5 dB x0.67; Storyline -17.9 x0.99; MainHub -22.1 x1.60; Ruin I -13.5 x0.60; Ruin II -24.1 x2.00 (peak 0.61, so no clipping); Ruin III -18.4 x1.04; After Ruin III -12.8 x0.55. Effective source volume = 0.20 x track gain x duck (0.11-0.40). Tune per track in the library Inspector.
+- **`FypAudioManager`** (runtime): created by `RuntimeInitializeOnLoadMethod(BeforeSceneLoad)` from the Resources library, `DontDestroyOnLoad`, singleton guard (duplicates destroy themselves; statics reset for disabled domain reload). Neither scene contains audio objects, so the uncommitted `MainMenu.unity` was not touched. Two music sources (Music group) with equal-power crossfades on unscaled time; a source still holding the requested clip is reclaimed instead of restarted.
+  - Cue selection (read-only state): MainMenu scene -> MainMenu; production until `StoryDirector.HasPlayed(Opening)` (storybook + opening flyover) -> Storyline; then `StoryDirector.CurrentRegion`: Hub -> MainHub, Ruin I -> Ruin1, **Ruin II and Farm -> the same Ruin2 track (continuous)**, Ruin III -> Ruin3. Once the Library Restoration starts (or is restored, or the blessing granted), Ruin III and the Hub use AfterRuin3 (restoration, Ancient Tree Blessing, Guardian's Blessing ending). Unknown region keeps the current track.
+  - **Final Portal** *(superseded by section 70: the portal now uses BGM_Ruin2_Tidewell)*: while `FinalPortalSequence.IsBusy` or its own `endingMusic` (Guitar-Gentle) plays, the BGM fades out; it returns when the ending closes. `FinalPortalSequence` is unchanged (its Coin Pop SFX and ending music remain); at runtime its AudioSource is routed to the Music group if unassigned.
+  - **Ducking:** any active `InteractionHintManager.modalPanels` entry (Magic Books, practice/guide panels, consoles) except the ignored overlays ducks to x0.5; not on the menu or storybook.
+  - **AudioListener:** the manager adds a fallback listener only while no other listener is enabled (MainMenu); in production the Main Camera's listener is the only one. Checked on each scene load (before the first frame) and once per second.
+  - Never touches progression, input, cursor, time scale or UI; missing library -> warning and silence.
+- **Editor tool** `Audio/Editor/FypAudioSetup.cs`: "Tools/FYP/Audio/Build Audio Library" (idempotent, no scene changes: creates the mixer through Unity's internal `AudioMixerController` via reflection if missing, applies import settings, measures loudness, creates/updates the library; existing per-track volumes kept) and "Recompute Track Gains".
+- **Verified** (Play Mode from the production scene; Unity focused; story/portal/restoration flags set by reflection and the player moved, Play Mode only): compile clean; one manager, one enabled listener; Storyline 0.198 -> after the opening, crossfade to MainHub 0.320; Magic Book panel open -> 0.160, closed -> 0.320; Hub -> Ruin II crossfade (0.40); Ruin II -> Farm kept the same playing clip (no restart); Ruin III -> Ruin3; restoration flag -> AfterRuin3; Final Portal busy -> BGM to ~0; `GameFlow.ReturnToMainMenu()` -> MainMenu cue, manager's fallback listener the only listener, still one manager; `GameFlow.Replay()` -> Storyline, Main Camera listener only, one manager. Console: no new errors (an existing "Invalid texture used for cursor" warning comes from the uncommitted ProjectSettings default cursor). Scenes and ProjectSettings checksums unchanged by the test.
+- **Not run:** listening by ear (levels and crossfades need the owner's judgement), the real Final Portal and Guardian's Blessing endings in a playthrough, Start Adventure through the participant panel (same scene load as Replay), a player build.
+
+## 70. Audio Phase 2: SFX, environmental ambience and Final Portal BGM correction (11 Dec 2026), implemented, awaiting the owner's listening review (not committed)
+
+Reuses the Phase 1 system (section 69): same `FypAudioManager`, `FypAudioLibrary`, `FypAudioMixer`, seven BGM tracks, crossfades and learning-panel ducking. No scene, prefab, UI, progression, backend or package change. Nothing was listened to; every level below is a provisional starting value.
+
+**Assets** (originals in Downloads untouched; copies decoded by Unity, no external tools; FFmpeg/numpy are not installed):
+- Source copies: `Audio/SFX/Source/SRC_*.mp3` (14) and `Audio/Ambience/Source/SRC_*.mp3` (2); not referenced at runtime, so not in builds.
+- Processed 16-bit WAVs: `Audio/SFX/SFX_<Id>.wav` (17 entries) and `Audio/Ambience/AMB_Forest_Loop.wav`, `AMB_Wind_Loop.wav`. Processing: provisional segment cut, sine fades (no clicks: every SFX starts and ends at 0), peak normalised to -1 dBFS, ambience made into seamless loops (last 2.5 s equal-power crossfaded into the start). Short SFX import ADPCM / Decompress On Load; Restore and ambience Vorbis / Compressed In Memory.
+- Tool: `Audio/Editor/FypAudioProcessing.cs` holds the segment table with the reason for each cut; "Tools/FYP/Audio/Build Audio Library" processes missing WAVs and registers entries (tuned volumes kept); "Reprocess SFX and Ambience" overwrites the WAVs and recomputes gains.
+
+**Measurements and provisional trimming decisions (please review by ear):**
+| Source (length, RMS) | Use | Kept segment | Reason |
+|---|---|---|---|
+| Restore (422 s, -19.8 dB) | Library Restoration | 156-172 s (16 s), 1 s in / 2.5 s out | Piece in two passes (quiet intro, build from ~34 s, climax ~164-280 s, break at 280 s, repeat). 8 s of build into the 164 s climax onset, which then meets the books' departure (7.4-9.2 s) of the 17 s cinematic. |
+| Restore | Portal restored, Ancient Tree awakening | 164-171 s (7 s), 0.4 s in / 2 s out | Starts on the climax onset; covers the tree's 4.2 s transformation plus holds. |
+| stone (24.6 s, -13.8 dB) | Bridge stone (Ruin I) | 7.70-8.95 s | The file is one continuous grinding rumble without isolated impacts; 7.7 s is the clearest onset (quiet dip, then a -9 dB attack). 1.25 s fits the 0.65 s stone move plus settle. |
+| stone | Portal stones | 0.15-1.15 s | Opening attack of the file; 1 s keeps rapid successive stones distinct. |
+| Jump trail (8.0 s) | Each leap | 0.15-1.8 s | Burst 0.2-0.9 s, decay to -60 dB by 1.5 s, then 6.5 s of digital silence. One per 0.8 s leap, started with the leap. |
+| every ruin complete (5.0 s) | Ruin I/II/III complete | 0-2.6 s | Fanfare 0-0.5 s, reverb tail, silence after 2 s. |
+| teleport (3.1 s) | Teleport | 0.06-1.9 s | Cut before an unrelated rise at 2.6 s. |
+| Correct / Wrong / Fragment / Staff / Crystal awakening / Crystal energy / magic stone / platform-carrot / Button | as named | lead silence removed, tails faded (1.0-2.8 s; Button 50 ms whole) | Crystal energy is a quiet 24 kHz file (peak 0.18), normalised. Platform appear and Carrot harvest share one segment. |
+| forest ambience (25.8 s, -40.7 dB), gentle wind (27.9 s, -32.9 dB) | Ambience loops | full length -> 23.1 s / 24.7 s loops | Steady beds; loop crossfade 2.5 s. |
+
+**Mixing (library Inspector, all configurable):** BGM 0.20; ambience 0.12; gameplay SFX 0.40; UI 0.25; reward 0.50; cinematic 0.50. Category gain is applied once on the source; mixer groups stay at 0 dB (UI -> UI group, other SFX -> SFX, ambience -> Ambience). Per-clip compensation to -20 dBFS active RMS (ambience -26), capped at 1: Click x0.56, Correct x0.71, Wrong x0.58, Teleport x0.99, Magic stone x0.48, Bridge stone x0.50, Portal stone x0.42, Jump trail x0.23, Platform/Carrot x0.29, Fragment x0.51, Ruin complete x0.50, Staff x0.86, Crystal awakening x0.67, Crystal energy x1.00, Restore library x0.65, Restore short x0.56; Forest x0.70, Wind x0.39. Restore (music-like) ducks the BGM to x0.45 while it plays.
+
+**Event mapping (one-line `FypSfx.Play` at the real event; presentation only):**
+- UI: every UGUI `Button` gets exactly one click listener (manager, tracked by instance id; 69/69 hooked). The click is decided in `LateUpdate`: a correct/wrong result in the same frame replaces it, never both. No hover, typing, page-turn, footstep or AI-response sounds; Call Stack push/pop and variable updates are silent.
+- Correct / Wrong: bridge decisions (`BridgePracticeController.SubmitAnswer`, unknown answers silent), Ruin II staff questions (`Ruin02PracticeController.Submit`), farm expressions (`Ruin02HarvestConsole.Submit`), Ruin III spells (`Ruin03SpellConsole.Cast`), jump results (`Ruin01MagicJumpController`: exact landing correct; invalid input, n = 0, short fall and the safe overshoot wrong).
+- Teleport: `TeleportManager.TeleportTo` (every real move). Travel stones therefore sound as a teleport only (activation and move are the same instant; playing both would stack).
+- Magic stone activation: simulation stones on E (bridge guided simulation/practice, Ruin II practice, farm Harvest Console, Recursion visualizer).
+- Ruin I: bridge stone on each real move into the repaired pose (`BridgeStoneView.Apply`, never instant settles or removals); jump trail per leap; platform appear at `RevealAtFeet`; Ruin complete when the exact landing completes Ruin I.
+- Ruin II: staff activation as each staff is restored (4); carrot harvest only in `Ruin02FarmSimulation.Collect` (plots with a carrot); Ruin complete at the fragment reveal (staffs + farm). **No Ruin II bridge exists**, so the requested "Ruin II stone: bridge stone restoration" has no event; the Ruin I bridge uses the stone sound.
+- Ruin III: crystal awakening per crystal (`Ruin03CrystalSimulation.Run`), crystal energy at the collective completion, Restore (16 s) with the Library Restoration (`Play`), faded on skip/finish/reset; Ruin complete when the library is restored.
+- Fragments: `FragmentProgressTracker.FragmentCollected` (Calling, Returning, Ruin III) via a manager subscription. Reward sounds are queued at least 1.6 s apart.
+- Final Portal: crystal energy as the fragments rise and as the runes awaken; portal stone per reconstructed stone (replaces the Coin Pop there); Restore (short) at the restored portal; the fragment-arrival Coin Pop is unchanged. Ancient Tree: Restore (short) at `BeginRootEnergy`; Guardian's Blessing reward: Fragment collected after `ApplyBlessed` in `StoryDirector.RunBlessing`.
+- Limits: per-sound max voices with oldest-voice replacement and minimum intervals (portal stones 3 / 0.12 s, bridge stones 2 / 0.25 s, jump trail 1 / 0.3 s, crystal awakening 2 / 0.3 s, carrots 2 / 0.15 s, answers 1 / 0.3 s); 12-voice pool.
+- Cleanup: on any scene load (Replay / Main Menu) all non-UI voices fade in 0.3 s and queued rewards are dropped; sustained sounds (Restore) fade when the player leaves the region they were playing in (a sound started with the move survives).
+
+**BGM correction (cue priority):** MainMenu scene > opening (Storyline) > **Final Portal reconstruction and main ending -> BGM_Ruin2_Tidewell** (crossfade from the hub track; after Continue Exploring the regional track returns) > **Library Restoration, Ancient Tree Blessing and Guardian's Blessing ending -> After Ruin3 done**, continuous (the same clip keeps playing through the return to the Hub, the blessing and the ending; after the restoration Ruin III and the Hub keep it) > region. Legacy Guitar-Gentle playback is disabled by the new `FinalPortalSequence.playLegacyEndingMusic` (default false; asset still assigned, timings unchanged). The portal's own AudioSource is now routed to the SFX group.
+
+**Ambience:** Hub, Magic Farm, Ruin III forest; Ruin I wind; none on the menu, in the opening, in the Ruin II Ritual Chamber, during the Final Portal sequence, the Library Restoration and the blessing/ending. 3 s crossfades; Hub/Farm/Ruin III share one forest loop that continues across those moves.
+
+**Verified (Play Mode, production scene; story/portal/restoration flags set by reflection and the player moved, Play Mode only; one real Ruin III Cast with the Magic Tutor temporarily off, no AI request):** compile clean; 17 SFX + 2 ambience + 7 BGM references valid; opening: Storyline, no ambience; Hub: MainHub 0.32 + forest 0.084; Final Portal busy: Ruin II track, ambience off, legacy source silent; restoration: AfterRuin3 ducked under Restore (0.325), ambience off; restoration done -> Hub: the same AfterRuin3 clip continued (14.5 -> 22.9 s), forest back; Ruin I: Ruin1 + wind 0.047; leaving Ruin I faded a running Restore; Ruin II: no ambience; Farm: the same Ruin II clip continued (1.5 -> 16.9 s) + forest. Real Cast button with a wrong spell -> Wrong only (no click); Close -> click; synthetic click + wrong in one frame -> wrong only; 10 portal stones / 5 jump trails in one frame -> 1 each; fragment + ruin complete together -> started 1.77 s apart; Main Menu with Restore playing -> stopped, one manager, fallback listener only, no ambience; Replay -> Storyline, Main Camera listener only, all 69 buttons hooked once. Console: no new errors or warnings (only the existing cursor-texture warning). Scenes and ProjectSettings unchanged by the tests.
+
+**Not verified / needs the owner's listening review:** every level and segment by ear (especially the Restore and stone segments, Jump trail timing against the leap, ambience loudness and loop seams, the Ruin II track replacing Guitar-Gentle); a real playthrough of each event in order; the actual Final Portal and blessing sequences; whether book Previous/Next buttons should click (they currently do, as ordinary buttons); 1024x768 unaffected (no UI change); a player build.
+
+## 71. Audio Phase 3: manual listening feedback and audio polish (11 Dec 2026), implemented, awaiting the owner's listening review (not committed)
+
+Audio polish only; no new audio assets, gameplay, UI, story or progression changes. Supersedes the parts of sections 69-70 named below.
+
+**1. Ruin I bridge stone sound (root cause).** The Phase 2 hook sat in `BridgeStoneView.Apply`, which belongs to the legacy recursion world view and is driven only by `RuinRecursionVisualizer` and an old Editor installer. The live bridge practice never calls it: `BridgePracticeController.PresentSnapshot` repairs the three islands through `FloatingIslandMotion.RepairForPractice` (`rig.placeStone3/2/1`, 4 s smoothstep move). So the sound never fired, whatever its volume. Fix: the hook moved to `FloatingIslandMotion.SetTarget`, firing only when a real animated move toward the repaired pose starts (`moving && repaired`). It stays silent for the initial `Awake` placement (immediate), instant settles, already-repaired requests and moves back to the broken pose. The `BridgeStoneView` hook was removed, so that file is back to HEAD. `SFX_BridgeStone` was re-cut to 7.70-11.90 s (4.2 s, 1.2 s fade-out) so the grind spans the 4 s move and fades into the settle; its GUID was kept. Its per-clip volume went 0.50 -> 0.80, so the effective level is 0.32 (gameplay category 0.40 unchanged). Bridge animation, recursion and checkpoints are untouched.
+
+**2. BGM level:** `musicVolume` 0.20 -> 0.15 (library asset and code default). Per-track gains, crossfades, learning duck and cinematic duck are unchanged, and so are the other categories (ambience 0.12, gameplay 0.40, UI 0.25, reward/cinematic 0.50).
+
+**3. Final Portal stones:** `FinalPortalSequence.StoneArrived` again plays the original Coin Pop (`audioSource.PlayOneShot(arrivalClip, stoneImpactVolume)`). The `PortalStone` SFX call was removed, so each placement plays exactly one sound. The `PortalStone` library entry and WAV stay, unused. Unchanged: ruin2.mp3 as the portal BGM, Guitar-Gentle disabled (`playLegacyEndingMusic` false), the fragment-arrival Coin Pop, CrystalEnergy, and Restore on portal restoration.
+
+**4. Crystal awakening pitch:** `Ruin03CrystalSimulation.Run` passes `AwakeningPitch(Playback.Awakened.Count - 1)`, i.e. 1.000, 1.122, 1.260, 1.498, 1.682 by the actual awakening order (clamped). Every Play builds a new `Ruin03TracePlayback`, so the ladder restarts with each simulation run. `FypSfx.Play(SfxId, float pitch)` / `FypAudioManager.PlaySfx(id, pitch)` were added, and `StartVoice` sets the pitch on every start, so a pooled voice always returns to 1.0 for any other sound. Timing, recursion and the two-voice concurrency limit are unchanged.
+
+**5. Ruin III music flow:** `ResolveCue` has a new top-priority override, `Ruin3FinalSequence`: `ruin3Console.Solved` OR restoration playing/restored OR the blessing sequence. It returns AfterRuin3 from the moment the complete recursive spell is accepted. One continuous playback then covers the crystal simulation, Library Restoration, the teleport to the Hub, the Ancient Tree, the Guardian's Blessing and the ending. It holds in every region, ahead of the Final Portal override, and is never restarted, because `Layer.Switch` is not called while the cue is unchanged. Before the spell, Ruin III plays ruin3.mp3 and the Hub plays MainHub. The old region checks on `Restored` were removed. The state lives on scene objects, so Replay and Main Menu reset it with the scene load.
+
+**6. Ancient Tree:** the `RestoreShort` call in `AncientTreeBlessing.BeginRootEnergy` was removed, so that file is back to HEAD. The illumination plays no SFX and causes no cinematic music duck. Kept: Library Restoration Restore, Final Portal Restore, and the Guardian's Blessing reward (FragmentCollected after `ApplyBlessed`, which comes after the illumination and dialogue). Tree animation, cinematic timing and rewards are unchanged.
+
+**Verified (Play Mode, production scene; flags set by reflection and the player moved, Play Mode only; no AI request):**
+- Compile clean. Reprocessing changed only `SFX_BridgeStone.wav` (other WAVs byte-identical by MD5).
+- No BridgeStone at startup. The real `placeStone3.RepairForPractice` started one voice: SFX group, volume 0.320, pitch 1.0.
+- BGM settled at 0.149 (Storyline).
+- Crystal pitch ladder values as specified. A pitched awakening (1.498) and a Teleport in the same frame played at 1.498 / 1.000.
+- The real `StoneArrived` played Coin Pop on the portal source, with 0 PortalStone voices.
+- Ruin III before the spell: ruin3.mp3. After `Solved`: crossfade to AfterRuin3. The move to the Hub kept the same clip (16.4 -> 31.7 s), including while the Final Portal was busy.
+- `BeginRootEnergy`: 0 RestoreShort, cinematic duck 1.00, music continuing (37.8 s).
+- Replay: one manager, one listener, Storyline, Solved reset.
+- Console: only the existing cursor-texture warning. Production scene not dirty; scenes/ProjectSettings unchanged by the tests.
+
+**Not verified / owner listening review:**
+- The new stone grind and its level by ear during a real bridge practice (it plays alongside the Correct answer sound at the moment the move starts).
+- The 0.15 BGM balance.
+- The pitch ladder by ear, and a full real Ruin III -> Hub -> blessing run.
+- After solving Ruin III, AfterRuin3 also plays if the player revisits Ruin I/II or the Farm (it is the final sequence's one continuous track). Change it if region tracks are preferred there.
+- A player build.
+
+**Phase 3 addendum: Final Portal BGM lifecycle (owner playtest, 11 Dec 2026).** ruin2.mp3 must play continuously from Final Portal activation through the reconstruction cinematic, Magic Restored and the Main Adventure Completed panel, for as long as the panel stays open. It crossfades to Main Hub only after Continue Exploring closes the panel.
+- **Investigation:** the override reads `FinalPortalSequence.IsBusy` (Playing or Ending). `FinalPortalInteraction` sets Playing in `Begin()`. Ending is set by `ShowEnding` and is left only by `Continue -> Close -> Finish`, which also hides the panel. So the override did not end when the cinematic finished, and no premature switch was reproduced in the editor: a real `Begin()` run kept the same Ruin II playback through 93 s, including the story's ending dialogue.
+- **Change (`FypAudioManager.PortalSequence` only):** the override is now held while the sequence is busy OR while its completion panel (`endingGroup`) is still visible. This ties it explicitly to panel dismissal.
+- **Not changed:** the Ruin III final-sequence priority (still first), the Coin Pop stone sounds, the restoration SFX, BGM 0.15, and all gameplay, timings and UI.
+- **Verified (Play Mode; fragments collected and the story dialogue interlude unhooked at runtime only to reach the panel without key input):** MainHub -> Ruin2 at activation. Cinematic -> panel on the same source, no restart. With the panel open, the source was moved to 4 s before the 136.8 s end and looped on the same source (-> 10.1 s, volume 0.300). The real Continue Exploring button then gave state Completed, panel hidden, crossfade to MainHub 0.240 plus forest ambience. Console: only the existing cursor warning; production scene not dirty.
+- **Not verified:** the full flow with the real ending dialogue advanced by Space (key input could not be driven reliably from the tooling); a player build. If a playtest still hears the track stop early, note whether the Ruin III spell was already solved: by the approved priority, After Ruin3 then plays through the portal sequence instead of ruin2.
+
+**Phase 3 addendum 2: Final Portal ending BGM cutoff, root cause and fix (owner playtest, 11 Dec 2026).** Supersedes the "no premature switch reproduced" note above.
+- **Root cause:** the music override never released. The cutoff is inside the audio file. `BGM_Ruin2_Tidewell` (ruin2.mp3, 136.8 s) has its own fade-out ending: about −30 dB at 123 s, down to −70 dB by 132 s, digital silence 134–136.8 s, then a quiet 0–3 s intro after the loop point. The full real sequence (activation, reconstruction cinematic, guardian ending dialogue) lasts about the track's length. In a real run the panel appeared at track time 134.0 s, so the track's fade to silence landed exactly on the dialogue -> completion panel transition.
+- **Fix (`FypAudioManager` + one library field pair; no gameplay/UI/SFX change):**
+  - The music `Layer` gained an optional section loop (`loopStart`/`loopEnd`). When the active source reaches `loopEnd`, the same clip restarts at `loopStart` on the other source and the two use the existing equal-power crossfade (2.5 s).
+  - It is enabled only while `CurrentCue == Ruin2 && PortalSequence`, with `FypAudioLibrary.portalEndingLoopStart/End` = 3.0 / 120.5 s (body of the track, never its tail). Ruin II and the Farm still loop the full file.
+  - `PortalSequence` (keeps the override alive) = `finalPortal.IsBusy` (Playing from `Begin()` through the cinematic and the `beforeEnding` dialogue interlude; Ending while the completion panel is open) OR `finalPortal.endingGroup` visible.
+  - Release: Continue Exploring -> `Close()` (0.5 s panel fade, still Ending) -> `Finish()` hides the panel and sets Completed in the same frame. The cue then resolves to the region (Main Hub, or After Ruin3 if the Ruin III final sequence is active) with the normal 2.5 s crossfade, and the section loop switches off.
+- **Verified (Play Mode, production scene; fragments collected and the opening storybook stopped by reflection, Play Mode only; no AI request):**
+  - Run 1, real ending dialogue advanced by Input System Space presses: Ruin II through the cinematic and dialogue; section loop crossfade 120.5 -> 3.0 s during the dialogue (output stayed −30..−44 dB); dialogue -> panel (state Ending, panel visible) on the same playback at full level 0.300. The tooling's Game-view focus then left Play Mode.
+  - Run 2, interlude unhooked to reach the panel directly: with the panel open, the loop crossfade 120.5 -> 3.0 s and continued looping. The real Continue Exploring button gave Completed, panel hidden, crossfade Ruin2 -> MainHub (0.240) over about 2.5 s, section loop off (0..0).
+  - Console: only the existing cursor warning; production scene not dirty.
+- **Not verified:** the musical smoothness of the 120.5 -> 3.0 s crossfade by ear; a player build.
+
+**Phase 3 addendum 3: Final Portal ending music is Restore.mp3 (owner correction, 11 Dec 2026).** Supersedes addendum 2's ruin2 section loop. The owner confirmed that the music-like sound to extend was RestoreShort (Restore.mp3 164–171 s), not ruin2.mp3.
+- **Flow:** ruin2.mp3 plays during activation and stone reconstruction. At the fully restored moment (the former RestoreShort trigger, the frame the lasting recursive flow starts, `FinalPortalSequence.FlowActive`), the cue crossfades (2.5 s) to `MusicCue.PortalRestore`: the original `SFX/Source/SRC_Restore.mp3`, starting at 164 s. It continues through the ending dialogue and the Main Adventure Completed panel, and is released only when Continue Exploring closes the panel. The region cue then resumes (Main Hub, or After Ruin3 if the Ruin III final sequence is active). One music layer, Music mixer group, no overlap.
+- **Code:**
+  - `MusicCue.PortalRestore` appended to the enum (existing values unchanged).
+  - `MusicTrack` gained `startSeconds` and `loopStartSeconds`/`loopEndSeconds`. The manager applies them on each cue switch (`Layer.Switch` start offset; Layer section loop with the existing crossfade).
+  - `ResolveCue`: `PortalSequence ? (FlowActive ? PortalRestore : Ruin2)`. The Ruin III final-sequence priority is unchanged and still first.
+  - Removed: the `RestoreShort` call in `FinalPortalSequence` (so the cinematic music duck no longer happens there), and the library's `portalEndingLoopStart/End` ruin2 workaround. ruin2 again loops the full file everywhere.
+  - The `RestoreShort` entry and WAV remain unused (no deletion). The Library Restoration 16 s SFX, the silent Ancient Tree illumination and the Coin Pop stones are unchanged.
+- **Track entry:** clip `SRC_Restore` (422.2 s), start 164 s, loop 164–274.5 s. Restore.mp3 is one continuous musical section from 164 s to about 276 s, with a break at 277 s (−40 dB), so the loop never reaches it. Section RMS −15.2 dB gives gain 0.72 (reference −18 dB), effective 0.108 at BGM 0.15. The source import is now Streaming/Vorbis 0.6 like the other BGM.
+- **Setup tool:** `FypAudioSetup` lists the Restore source as the PortalRestore track (full asset path) and keeps hand-set gains for section tracks on "Recompute". After processing (which decodes sources), it re-applies streaming. Calling `FypAudioProcessing.ProcessAll` directly leaves the source decompressed (functional, more memory): rerun Build Audio Library afterwards.
+- **Verified (one short Play Mode run; fragments collected, opening stopped and the dialogue interlude unhooked at runtime only):**
+  - Ruin2 during reconstruction; at `FlowActive`, PortalRestore started at 164.0 s and crossfaded out of Ruin2 over about 2.5 s; 0 RestoreShort voices.
+  - Cinematic -> panel on the same playback (0.108, Music group).
+  - Moved to 268 s with the panel open, it looped back to 164 s.
+  - Real Continue Exploring: Completed, panel hidden, crossfade to MainHub 0.240, section loop off.
+  - Console: only the existing cursor warning; production scene not dirty; processed WAVs unchanged.
+  - The dialogue -> panel transition with the real dialogue was not re-run (no restart is possible there: the cue depends only on the sequence state, which stays busy across it, as logged in addendum 2).
+- **Not verified:** by ear (the Restore section's level and its 274.5 -> 164 s loop seam); a player build.
+
+**Phase 3 addendum 4: Library Restoration without the Restore SFX (owner playtest, 11 Dec 2026).** The Restore sound during the Ruin III Library Restoration felt abrupt and interrupted the ending BGM.
+- `Ruin03LibraryRestoration`: removed `FypSfx.Play(RestoreLibrary)` in `Play()` and both `FypSfx.Stop(RestoreLibrary, …)` calls (Finish, ResetToDormant). RestoreLibrary was the only duckMusic voice there, so the cinematic music duck (0.45) no longer happens during the restoration.
+- After Ruin3 done.mp3 continues unchanged from the accepted spell through the crystal simulation, Library Restoration, the Hub, the Ancient Tree and the ending: one `Ruin3FinalSequence` cue, never switched or restarted.
+- Kept: the RuinComplete sound in Finish, the ascending CrystalAwakening and CrystalEnergy sounds, the reward sounds, the silent Ancient Tree illumination, and the Final Portal Restore music (PortalRestore, 164 s, loop 164–274.5 s, x0.72). The `RestoreLibrary`/`RestoreShort` library entries and WAVs stay as unused assets. No game code plays them now.
+- The ambience still pauses during the restoration cinematic (unchanged section 70 rule).
+- **Verified (Edit Mode only, as requested):** compile clean (only existing vendor CS0618 warnings); library 8 tracks / 17 SFX / 2 ambience, 0 missing clips; production scene not dirty. Not re-tested in Play Mode or by ear.
+
+**Phase 3 addendum 5: ambience level (owner, 11 Dec 2026).** `FypAudioLibrary.ambienceVolume` 0.12 -> 0.06 (code default and serialized asset). Effective levels: Forest 0.06 x 0.70 = 0.042, Wind 0.06 x 0.39 = 0.023. Per-clip gains, loops, regional assignments and 3 s fades are unchanged; BGM 0.15 and SFX categories (gameplay 0.40, UI 0.25, reward/cinematic 0.50) are unchanged. Verified: compile clean, asset value 0.06. No Play Mode test or reprocessing (as requested).
+
+**Phase 3 addendum 6: Book flight SFX in the Ruin III Library Restoration (owner, 11 Dec 2026).**
+- **Asset:** copy of the owner's `Bookfly.mp3` (2.83 s) at `Audio/SFX/Source/SRC_Bookfly.mp3` (original preserved), processed to `Audio/SFX/SFX_BookFly.wav`:
+  - 0.12–2.50 s, 2.38 s. The leading 0.12 s is silent decoder padding, trimmed so the swell starts with the lift. The tail is below −90 dB from 2.45 s, plus a −71 dB MP3 artefact at the end.
+  - 5 ms fade-in, 0.3 s fade-out, peak −1 dBFS (+5.3 dB). Not looped or stretched.
+  - New `SfxId.BookFly` (appended) and a processing-table row with the reason.
+- **Library entry:** Cinematic category, gain 0.60 (effective 0.30, configurable), max 1 voice, 1 s minimum interval, not sustained, no music duck (After Ruin3 is untouched).
+- **Trigger:** `Ruin03LibraryRestoration.Apply` plays it once when the cinematic time crosses `booksLiftAt` (3.4 s, `LiftAt(0)`, the first loose book leaving its scatter pose), only during real playback (`withCamera`). A skip/completion lands via `Finish` with prev == t, so it never fires there. It is one sound for the whole flight, never per book.
+- **Stop:** `Finish` (skip/complete) and `ResetToDormant` (cancel while playing) fade it out over 0.3 s. At the natural end it has long finished.
+- **Unchanged:** RuinComplete at the end, no RestoreLibrary call (none in game code), Final Portal Restore music, the silent Ancient Tree illumination.
+- **Verified (Edit Mode, as requested):** compile clean; non-forced processing wrote only `SFX_BookFly.wav` (all other WAVs byte-identical); library 18/18 SFX ids with clips, 0 missing references; Restore source still streaming; production scene not dirty. Not tested in Play Mode or by ear (timing against the visible lift, level 0.30).
+
+**Phase 3 addendum 7: book-on-shelf SFX in the Ruin III Library Restoration (owner, 11 Dec 2026).**
+- **Asset:** copy of the owner's `book on shelf.mp3` (0.72 s) at `Audio/SFX/Source/SRC_BookOnShelf.mp3` (original preserved), processed to `Audio/SFX/SFX_BookOnShelf.wav`: 0.01–0.72 s (10 ms padding trimmed, attack at about 20 ms), 3 ms fade-in, 0.15 s fade-out against a click at the cut, peak −1 dBFS (+16.9 dB, quiet source). Not looped or stretched. New `SfxId.BookOnShelf` (appended) and a processing-table row with the reason.
+- **Library entry:** Cinematic, gain 0.50 (effective 0.25, configurable), max 2 voices, 0.45 s minimum interval, not sustained, no music duck (After Ruin3 untouched).
+- **Trigger:** the existing real-arrival event in `Ruin03LibraryRestoration.ApplyBooks` (`!arrived[i] && t >= land` with `prev >= 0 && prev < land`, the same condition as the landing sparkle, `land = DepartAt(i) + flightSeconds`). At most one sound per frame (books landing in the same frame are one batch). Never during setup (`prev = -1`), `ResetToDormant`, or a skip/completion (`Finish` samples with prev == t). `arrived` is rebuilt in `Begin()` for every run.
+- **Expected run:** arrivals at 9.20–10.40 s (every 0.24 s) and 11.00–12.50 s (every 0.30 s). The 0.45 s interval gives six sounds: 9.20, 9.68, 10.16, 11.00, 11.60 and 12.20 s; the alternate arrivals, including the last book at 12.50 s, are silent. The interval can be tuned on the entry.
+- **Unchanged:** BookFly at the lift (3.4 s), RuinComplete at the end, no RestoreLibrary call, Final Portal music.
+- **Verified (Edit Mode, as requested):** compile clean; non-forced processing wrote only the new WAV (all others byte-identical); library 19/19 SFX ids with clips, 0 missing references; production scene not dirty. Not tested in Play Mode or by ear.
+
+**Phase 3 addendum 8: book-on-shelf SFX removed (owner playtest, 11 Dec 2026).** Supersedes addendum 7's trigger. It sounded unnatural.
+- `Ruin03LibraryRestoration.ApplyBooks` is back to its original arrival line: the landing sparkle is unchanged; the BookOnShelf play and the per-frame batching flag are removed.
+- The `SfxId.BookOnShelf` id, library entry, `SRC_BookOnShelf.mp3` source and `SFX_BookOnShelf.wav` are kept but unused; no game code plays them.
+- BookFly (lift at 3.4 s, faded on skip/cancel), RuinComplete and the continuous After Ruin3 BGM are unchanged.
+- Verified: compile clean, production scene not dirty. No further testing or processing (as requested).
+
+## 72. Phase 4A: Learning experience refinement from external player feedback (11 Dec 2026), implemented, not committed
+
+Text-only changes in Unity; no gameplay, validation, progression, audio, cinematic, UI-layout or backend changes. No AI request was made.
+
+**1. Answer disclosure: source.** The reported `hasCrop(row, n)` in the Ruin II Magic Harvest Console feedback came from **static instructional text in Unity**, not the AI. `Ruin02HarvestConsole.HelperNote` ("Helpers: hasCrop(row, n) is true when plot n of this row holds a carrot; collectCrop(row, n) harvests it.") is appended to the console's message area whenever Row 3 is the current blank (on Open and after Row 2). Row 3's blank is exactly `hasCrop(row, n)`. The scrollable helper definitions in `Ruin02HarvestConsoleView.BuildCode` (`bool hasCrop(int row, int n)`) used the same argument names.
+
+**AI path (inspected, unchanged).**
+- Unity `ChallengeAIFeedback.Discloses/Leaks` and backend `leaks_answer` withhold any reply that contains the compacted protected answer (Farm: `n == 0` / `n - 1` / `hasCrop(row, n)`). Unity also drops a local hint that contains it before sending.
+- The backend Farm profile tells the model "Never write the missing expression".
+- Ruin III keeps its strict protection: ProtectedReference plus REVEAL_GUARDS (`awakenMagic(n-1) & awakenCrystal(n)`, `if(n==0)return`, ...) on both sides.
+- The Ruin I bridge keeps its approved selection-directive policy. No backend change was needed and nothing was deployed.
+
+**Changes (all active challenges checked):**
+- Farm Row 3: `HelperNote` is now "Helpers: hasCrop(r, p) is true when plot p of row r holds a carrot; collectCrop(r, p) harvests it." The code-well helper definitions now use `(int r, int p)` and `plot[r][p]`. The helpers are still explained, but the expression to type is no longer shown.
+- Farm Row 2 local hint: "Pass one fewer position so the next call approaches the base case." -> "Each recursive call must move closer to the base case. Which position should the next call check?"
+- Staff `ruin02.call.4` hint: "The recursive argument is n - 1. The caller keeps n = 4 while new frames descend." -> "Read the recursive call in the highlighted code: which argument does the current frame pass? The caller keeps its own n while new frames descend."
+- Staff `ruin02.absorb.4` hint: "…using its own n = 4." -> "The original caller resumes last and uses its own n."
+- Ruin III `--n`/`++n` validator message: "…Pass a new value such as n - 1 instead." -> "++ and -- change the parameter itself. Pass a new, smaller value as the argument instead."
+- Unchanged and conceptual:
+  - Farm Row 1 and Row 3 local hints and the other staff hints.
+  - Jump result messages (they report the outcome only; inputs are local).
+  - Ruin III's other verdict messages.
+
+**2. Ruin III task clarity** (runtime constants in `Ruin03SpellConsole`; layout, fonts and editor unchanged):
+- Your Task: "Write the complete recursive function awakenMagic(int n). It must awaken crystals 1 to n, one by one, in ascending order."
+- Available Helper: signature `void awakenCrystal(int k)` (unchanged) plus "Already provided: awakenCrystal(k) awakens crystal number k. Call it from your function; you do not need to write it."
+- Expected Behaviour examples (unchanged, scene): `awakenMagic(0)` -> No crystals awakened; `awakenMagic(3)` -> 1, 2, 3; `awakenMagic(5)` -> 1, 2, 3, 4, 5.
+- Requirements (unchanged): recursion, base case, awaken during the return phase, no loops/extra variables, no additional functions.
+- No base-case expression, recursive argument or statement order is shown.
+- Fit was measured on non-saved clones of the actual TMP components: task at the full 22 pt (2 lines in the 558x68 box), helper at the full 21 pt.
+
+**Verified (offline, Edit Mode):**
+- Compile clean.
+- The project's leak filter flags the old Farm note (True) and not the new one (False); the Row 3 code view no longer contains the answer; Row 1/2 hints do not leak.
+- Farm `Matches` unchanged (n == 0, n - 1, hasCrop(row, n) accepted; hasCrop(r, p) rejected).
+- The Ruin III task/helper/`--n` texts match no tutor reveal guard and contain no `n - 1` / `== 0`.
+- Tools/FYP Ruin III Spell Validator Tests: 52 passed, 0 failed.
+- Production scene not dirty; backend repository untouched.
+
+**Not verified:** Game view at 1024x768 and widescreen (text fit was measured, not viewed); a live Magic Tutor reply (paid, not run); player-facing review by the external testers.
+
+**Phase 4A addendum: concrete helper example in the Ruin III console (owner, 11 Dec 2026).**
+- **Content:**
+  - Helper heading "Available Helper Function" over the `void awakenCrystal(int k)` box (Cascadia Mono).
+  - Description (fantasy font): "This function is already provided. It awakens the crystal with the given number."
+  - "Example:" label beside a Cascadia Mono box: `awakenCrystal(2);` / `// Awakens crystal number 2`.
+  - Note: "You only need to call this function, not define it."
+  - Constants `HelperHeading/HelperDoc/HelperExampleLabel/HelperExample/HelperNote` live in `Ruin03SpellConsole`. Two new optional serialized fields, `helperExampleText` and `helperNoteText`, are written in Start() like the other texts. No solution, base case or recursive argument is shown; the example uses a fixed literal.
+- **Scene (production, saved; backup `LocalBackups/Phase4A_HelperExample_20261211/`):**
+  - New objects in `Ruin03SpellConsolePanel/PanelSurface/FunctionCard`: `HelperExampleLabel` and `HelperNote` (cloned from HelperDoc) and `HelperExampleBox` (cloned from HelperBox).
+  - Left-column cards re-stacked within the same column (top 0.885, bottom 0.03 of the surface), with 8 px gaps instead of about 10. Heights at 1920x1080: Task 112 px (was 117), Function 338 (was 269), Expected Behaviour 200 (was 218, example rows 45 -> 43 px), Requirements 194 (was 233).
+  - Right column, parchment style, fonts and sizes unchanged.
+  - Every left-column text was measured to fit its box at its maximum (unreduced) font size, with no vertical overlap; the tightest are the Requirements list 144/146 px and the description 53/54 px.
+  - The old `Ruin03SpellConsoleInstaller` does not reproduce this layout; do not re-run it.
+- **Verified:** compile clean; Play Mode 1920x1080 capture of the open console (all sections visible, unclipped); Console only the existing cursor warning; scene clean after Play Mode. Validator, AI backend, gameplay and audio untouched. Not checked: 1024x768.
+
+## 73. Phase 4B: Visual guidance and gameplay presentation polish (11 Dec 2026), implemented, not committed
+
+Presentation only. No change to progression, lesson state, validation, UI, AI, backend or audio, and no new SFX. Scene backup: `LocalBackups/Phase4B_Presentation_20261211/`.
+
+**1. Ruin II simulation-trigger beacon glow.**
+- **Target:** the actual interactive object is `Region_Ruin02/Gameplay/Ruin02_Area/Interactables/Ruin02ChallengeLandmark/MagicLampBeacon`, a staff-like magic lamp (ithappy `lamp_magic_001`) on `RitualStoneBase`. Its `Ruin02ChallengeInteractionPoint` drives `Ruin02PracticeController` ("Study the Guided Simulation" / "Seal the Magic"). The four element staffs on their pedestals are untouched.
+- **New component** `EnvironmentV2/Production/Runtime/InteractableBeaconGlow.cs`, added as a prefab-instance override on MagicLampBeacon. It adds a soft cyan emission (0.55, 0.8, 1; intensity 1.8) to **material slot 0 only, the lamp head**, through a per-renderer MaterialPropertyBlock, with a slow +/-30% breath over 3.2 s. It also adds a small runtime point light ("BeaconGlowLight": intensity 1.8, range 3.5, no shadows) at the head.
+- **What stays the same:** the shared vendor `ithappy/Fantasy/Materials/Color.mat`, which 4 renderers use, keeps emission 0.5 grey. The post (slot 1) has no block. The block and the light exist only while the component is enabled in Play Mode and are removed on disable. Placement, collider, prompt and interaction are unchanged.
+
+**2. Ruin I bridge fall presentation.**
+- **Mechanism:** `Region_Ruin01/Gameplay/R1_FallRecovery` (`CwpFallRecovery`, the active region chosen by `CwpRegionRecoveryRouter`) recovers when the player enters `R1_FallZone_BridgeRavine` or `R1_FallZone_LeapGorge` (top y = -4) or drops below a kill height of -5. Before this change it teleported the player to the last verified safe sample instantly; nothing subscribes to `Recovered`.
+- **New opt-in `presentFall`** on `CwpFallRecovery`, **enabled on R1 only**; the other four regions are unchanged (instant).
+  - On a fall-zone or kill-height trigger, the controller and `PlayerMovement` are switched off and the existing animator state "Falling Idle" plays (the same state the Magic Jump uses; the jump code is not modified).
+  - The player keeps falling visibly for 0.75 s. A black overlay fades in over the last 0.45 s (its own overlay canvas, sorting 500).
+  - Behind full black, the existing `Recover()` runs unchanged: same safe-sample choice, controller re-enabled, vertical velocity reset, camera `SnapToTarget`. Locomotion and the previous `PlayerMovement` enabled state are restored.
+  - After 0.15 s the view fades back in over 0.4 s. Boundary (out-of-bounds) recovery stays instant.
+- **Safety:**
+  - The whole sequence is guarded, so there is exactly one recovery per fall. LateUpdate also skips a disabled controller.
+  - If the component is disabled mid-sequence, `OnDisable` recovers the player and clears the fade.
+  - Cursor state is never touched.
+  - The Magic Jump's own `FallAndRecover` keeps the controller disabled, so it can never trigger this path; its approved animation and failure behaviour are unchanged.
+  - Bridge state, checkpoints and learning progress are not read or written.
+
+**Verified (Play Mode, 1920x1080):**
+- **Glow:** slot-0 emission set on the beacon head only; slot 1 empty; shared material still 0.5; light present. Captured with the glow on and off.
+- **Bridge fall:** dropped off the broken near-head (-1500, 0.3, -80).
+  - Trigger at y -4.1 (0.70 s); falling animation from about 0.15 s later; fade from 1.02 s to black at 1.44 s.
+  - Recovered once (RecoveryCount 0 -> 1) to the safe sample (-1500, 0.18, -96), grounded.
+  - Controller and movement re-enabled at once; fade back to 0 at 2.01 s.
+  - Every public bool/int of `BridgePracticeController` identical before and after.
+- **Editor:** compile clean; Edit Mode leaves no property block or light; scene clean after Play Mode.
+
+**Not verified:**
+- The LeapGorge zone presentation (same code path).
+- A fall during the bridge practice cinematic (not normally possible: the bridge's collider safety prevents it).
+- A standalone build.
+
+**Phase 4B addendum: falling pose from the moment support is lost (owner, 11 Dec 2026).**
+- **Detection** (`CwpFallRecovery.TrackEarlyFall`, active only with `presentFall`, i.e. R1): each frame while the controller is enabled, the player counts as unsupported when all of these hold:
+  - not grounded;
+  - descending faster than 1 m/s;
+  - inside the XZ footprint of a fall zone (bridge ravine or leap gorge);
+  - no ground within `earlyFallClearance` (2.5 m) below the feet.
+  - Ground at or below the zone's top (y = -4) does not count, because reaching it triggers recovery anyway; without this, the ravine wall below the broken edge delayed the pose by 1.8 m.
+- **Animation:** after `earlyFallDelay` (0.1 s) of continuous unsupported descent, the existing "Falling Idle" state starts once. Landing on solid ground before the zone crossfades back to Locomotion. `PresentedRecover` no longer re-plays Falling Idle when it is already playing, so there is no restart at the zone. Fade, recovery destination, fade-in, movement physics, camera following and bridge geometry are unchanged. A disabled controller (Magic Jump) is still skipped entirely.
+- **Scene:** only the two new default fields (`earlyFallClearance: 2.5`, `earlyFallDelay: 0.1`) were serialised on the five recovery components.
+- **Verified (Play Mode, teleports performed inside a rendered frame to avoid a long-frame artefact):**
+  - Step-off at the broken near-head: pose at 0.11 s / y 0.0, versus the zone trigger at 0.75 s / y -4.06. No animation restart through the fade and recovery. One recovery (count +1). Camera distance stayed 6.7-7.0 m during the descent.
+  - 1.2 m drop onto the bridge head inside the footprint: no falling pose, no recovery.
+  - 4.5 m drop onto solid ground at z -22 inside the footprint: pose at 0.11 s, landed at 0.78 s and returned to Locomotion, no recovery.
+  - Bridge controller state identical; controller and movement enabled afterwards; compile clean; only the existing cursor-texture warning.
+- **Not verified:** a keyboard-driven walk-off (simulated by teleport); the player has no jump key, so the "normal jump" case is covered by the solid-ground drop test.

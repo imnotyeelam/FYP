@@ -22,6 +22,8 @@ namespace Fyp.Development.Recursion
         public GameObject panel;
         public TMP_Text title, taskText, signatureText, helperText, statusText, feedbackText, tutorText;
         public TMP_Text helperSignatureText;
+        [Tooltip("Optional: the helper's call example (code font) and the closing note under it.")]
+        public TMP_Text helperExampleText, helperNoteText;
         public TMP_InputField codeInput;
         public Image feedbackBox, feedbackAccent;
         public Button castButton, clearButton, closeButton;
@@ -53,10 +55,14 @@ namespace Fyp.Development.Recursion
         CursorLockMode lockBefore;
 
         public const string Title = "The Guardian's Trial - Awaken the Ancient Crystals";
-        public const string TaskLine = "Write a recursive function to awaken crystals from 1 to n in ascending order.";
+        public const string TaskLine = "Write the complete recursive function awakenMagic(int n). It must awaken crystals 1 to n, one by one, in ascending order.";
         public const string Signature = "void awakenMagic(int n)";
         public const string HelperSignature = "void awakenCrystal(int k)";
-        public const string HelperDoc = "Awakens crystal k. Call it, do not rewrite it.";
+        public const string HelperHeading = "Available Helper Function";
+        public const string HelperDoc = "This function is already provided. It awakens the crystal with the given number.";
+        public const string HelperExampleLabel = "Example:";
+        public const string HelperExample = "awakenCrystal(2);\n// Awakens crystal number 2";
+        public const string HelperNote = "You only need to call this function, not define it.";
         public static readonly string[,] Examples = { { "awakenMagic(0)", "No crystals awakened" }, { "awakenMagic(3)", "1, 2, 3" }, { "awakenMagic(5)", "1, 2, 3, 4, 5" } };
         public static readonly string[] Requirements = { "Use recursion.", "Include a base case.", "Awaken crystals during the return phase.", "No loops or extra variables.", "No additional functions." };
         public const string KeysHint = "Tab indent  |  Ctrl+Enter cast  |  Esc close";
@@ -94,6 +100,8 @@ namespace Fyp.Development.Recursion
             if (signatureText != null) signatureText.text = Signature;
             if (helperSignatureText != null) helperSignatureText.text = HelperSignature;
             if (helperText != null) helperText.text = HelperDoc;
+            if (helperExampleText != null) helperExampleText.text = HelperExample;
+            if (helperNoteText != null) helperNoteText.text = HelperNote;
         }
 
         // Tab is handled in Update (four spaces); the raw tab character is dropped.
@@ -209,6 +217,7 @@ namespace Fyp.Development.Recursion
             if (result.IsCorrect)
             {
                 Solved = true;
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerCorrect);
                 if (aiFeedback != null) aiFeedback.Cancel();
                 bool simulate = simulation != null && simulation.isActiveAndEnabled && !simulation.IsPlaying && Ruin03CrystalSimulation.IsPlayable(result.Trace);
                 Present(simulate ? result.Message + "\nWatch the crystals as your spell unfolds..." : result.Message, Kind.Correct);
@@ -218,6 +227,7 @@ namespace Fyp.Development.Recursion
             else
             {
                 Present(result.Message, Kind.Incorrect);
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerWrong);
                 string local = Ruin03SpellLanguage.LocalHint(result.Verdict);
                 SetTutor(ChallengeAIFeedback.LocalLabel + local);
                 if (useMagicTutor && aiFeedback != null)

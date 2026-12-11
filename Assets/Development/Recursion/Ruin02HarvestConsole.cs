@@ -37,9 +37,10 @@ namespace Fyp.Development.Recursion
         float cameraFov;
         Quaternion cameraRotation;
         string message = "";
-        /// <summary>Definitions of the helper functions the harvest spell can call (shown before the third blank).</summary>
-        public const string HelperNote = "Helpers: hasCrop(row, n) is true when plot n of this row holds a carrot; " +
-            "collectCrop(row, n) harvests it.";
+        /// <summary>Definitions of the helper functions the harvest spell can call (shown before the third blank).
+        /// Neutral parameter names: explains the helpers without spelling out the Row 3 answer.</summary>
+        public const string HelperNote = "Helpers: hasCrop(r, p) is true when plot p of row r holds a carrot; " +
+            "collectCrop(r, p) harvests it.";
         HarvestConsoleMessageKind messageKind = HarvestConsoleMessageKind.Info;
         int rowsAtMessage;
         // Wizard visuals are hidden while the console camera is active; controller/colliders are untouched.
@@ -59,6 +60,7 @@ namespace Fyp.Development.Recursion
         public void InteractFromShared()
         {
             if (!CanSharedInteract) return;
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.MagicStoneActivation);
             if (GuideRequired) { if (!guide.IsOpen) guide.Open(); return; }
             Open();
         }
@@ -156,9 +158,10 @@ namespace Fyp.Development.Recursion
             if (!Matches(row, input.text))
             {
                 message = row == 1 ? "Which value means there are no positions left?" :
-                    row == 2 ? "Pass one fewer position so the next call approaches the base case." :
+                    row == 2 ? "Each recursive call must move closer to the base case. Which position should the next call check?" :
                     "Test whether the current row and position contain a crop.";
                 messageKind = HarvestConsoleMessageKind.Incorrect;
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerWrong);
                 if (aiFeedback != null)
                 {
                     int askedRow = row; string blank = row == 1 ? "the base-case condition" : row == 2 ? "the recursive call's argument" : "the plot occupancy check";
@@ -184,6 +187,7 @@ namespace Fyp.Development.Recursion
             aiFeedback?.Cancel();
             message = "Correct! Watch the calls go down first, then each plot is checked on the way back.";
             messageKind = HarvestConsoleMessageKind.Correct;
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.AnswerCorrect);
             rowsAtMessage = simulation.CompletedRows;
             input.text = "";
             simulation.StartNextRow();

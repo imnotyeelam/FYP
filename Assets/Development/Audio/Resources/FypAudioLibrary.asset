@@ -1,0 +1,274 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c76cb8d54a97cb247be360b68f6ec766, type: 3}
+  m_Name: FypAudioLibrary
+  m_EditorClassIdentifier: 
+  mixer: {fileID: 24100000, guid: bcee3d900bb4cf5438e76814d3ae0cad, type: 2}
+  musicGroup: {fileID: -8084053891172457954, guid: bcee3d900bb4cf5438e76814d3ae0cad, type: 2}
+  ambienceGroup: {fileID: -8217509343436936424, guid: bcee3d900bb4cf5438e76814d3ae0cad, type: 2}
+  sfxGroup: {fileID: 249849277822155568, guid: bcee3d900bb4cf5438e76814d3ae0cad, type: 2}
+  uiGroup: {fileID: -7054568477941131, guid: bcee3d900bb4cf5438e76814d3ae0cad, type: 2}
+  musicVolume: 0.15
+  referenceRmsDb: -18
+  crossfadeSeconds: 2.5
+  learningDuck: 0.5
+  duckSeconds: 0.6
+  duckIgnoredPanels:
+  - FinalPortalOverlay
+  - Ruin03SimulationOverlay
+  - GuardianBlessingOverlay
+  tracks:
+  - cue: 1
+    clip: {fileID: 8300000, guid: 6fc49ac597a0b5b44b54ee64d955fed9, type: 3}
+    volume: 0.67
+    measuredRmsDb: -14.5
+    startSeconds: 0
+    loopStartSeconds: 0
+    loopEndSeconds: 0
+  - cue: 2
+    clip: {fileID: 8300000, guid: f58ed8196bf6e6a4a8074c2d74f7ad89, type: 3}
+    volume: 0.99
+    measuredRmsDb: -17.9
+    startSeconds: 0
+    loopStartSeconds: 0
+    loopEndSeconds: 0
+  - cue: 3
+    clip: {fileID: 8300000, guid: 1106431a99e7c5749b70852ebec7620e, type: 3}
+    volume: 1.6
+    measuredRmsDb: -22.1
+    startSeconds: 0
+    loopStartSeconds: 0
+    loopEndSeconds: 0
+  - cue: 4
+    clip: {fileID: 8300000, guid: 2523475bee9aaa44cae2b084d01f0ef9, type: 3}
+    volume: 0.6
+    measuredRmsDb: -13.5
+    startSeconds: 0
+    loopStartSeconds: 0
+    loopEndSeconds: 0
+  - cue: 5
+    clip: {fileID: 8300000, guid: b46604512f625d447b30c56289455e91, type: 3}
+    volume: 2
+    measuredRmsDb: -24.1
+    startSeconds: 0
+    loopStartSeconds: 0
+    loopEndSeconds: 0
+  - cue: 6
+    clip: {fileID: 8300000, guid: 8f8f580c77a001643866c2712a4032b5, type: 3}
+    volume: 1.04
+    measuredRmsDb: -18.4
+    startSeconds: 0
+    loopStartSeconds: 0
+    loopEndSeconds: 0
+  - cue: 7
+    clip: {fileID: 8300000, guid: 6f4f9165302288045865ead248ff0d67, type: 3}
+    volume: 0.55
+    measuredRmsDb: -12.8
+    startSeconds: 0
+    loopStartSeconds: 0
+    loopEndSeconds: 0
+  - cue: 8
+    clip: {fileID: 8300000, guid: d08ea28555578634f8b0b1ecaccb2f20, type: 3}
+    volume: 0.72
+    measuredRmsDb: -15.2
+    startSeconds: 164
+    loopStartSeconds: 164
+    loopEndSeconds: 274.5
+  gameplayVolume: 0.4
+  uiVolume: 0.25
+  rewardVolume: 0.5
+  cinematicVolume: 0.5
+  rewardGapSeconds: 1.6
+  cinematicMusicDuck: 0.45
+  sfx:
+  - id: 1
+    clip: {fileID: 8300000, guid: 91ef7d29d956d3e4e8824e2b95033bc5, type: 3}
+    category: 1
+    volume: 0.56
+    maxInstances: 2
+    minInterval: 0.04
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -14.9
+  - id: 2
+    clip: {fileID: 8300000, guid: f3a10293b1e775846a303e6daaa91c0e, type: 3}
+    category: 0
+    volume: 0.71
+    maxInstances: 1
+    minInterval: 0.3
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -17
+  - id: 3
+    clip: {fileID: 8300000, guid: 34c322f7b49f1f445bf2bc8efdd8a4dd, type: 3}
+    category: 0
+    volume: 0.58
+    maxInstances: 1
+    minInterval: 0.3
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -15.2
+  - id: 4
+    clip: {fileID: 8300000, guid: 304ec62b0ccabbe45bf331e795cc3e62, type: 3}
+    category: 0
+    volume: 0.99
+    maxInstances: 1
+    minInterval: 0.4
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -19.9
+  - id: 5
+    clip: {fileID: 8300000, guid: 09504b7554d60ba49908738fd63f1109, type: 3}
+    category: 0
+    volume: 0.48
+    maxInstances: 1
+    minInterval: 0.5
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -13.7
+  - id: 6
+    clip: {fileID: 8300000, guid: f39df38737c33df4d9bf9806d1e71175, type: 3}
+    category: 0
+    volume: 0.8
+    maxInstances: 2
+    minInterval: 0.25
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -14.3
+  - id: 7
+    clip: {fileID: 8300000, guid: 0fddedc090b66014c91f65b7831b1634, type: 3}
+    category: 0
+    volume: 0.42
+    maxInstances: 3
+    minInterval: 0.12
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -12.5
+  - id: 8
+    clip: {fileID: 8300000, guid: f34361a17f1bef842b28bec6db19bcab, type: 3}
+    category: 0
+    volume: 0.23
+    maxInstances: 1
+    minInterval: 0.3
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -7.1
+  - id: 9
+    clip: {fileID: 8300000, guid: 05d0e5f38bfc01f4781cc68e8ccadaa8, type: 3}
+    category: 0
+    volume: 0.29
+    maxInstances: 2
+    minInterval: 0.12
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -9.3
+  - id: 10
+    clip: {fileID: 8300000, guid: 4fa0f1c8b484e8340bc86d009f7f4431, type: 3}
+    category: 2
+    volume: 0.51
+    maxInstances: 1
+    minInterval: 1
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -14.2
+  - id: 11
+    clip: {fileID: 8300000, guid: 658488a77e5986048ae8b1576ca1f1d1, type: 3}
+    category: 2
+    volume: 0.5
+    maxInstances: 1
+    minInterval: 2
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -14
+  - id: 12
+    clip: {fileID: 8300000, guid: 45fd8287babaa78459b12941a4cc8991, type: 3}
+    category: 0
+    volume: 0.86
+    maxInstances: 1
+    minInterval: 0.5
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -18.7
+  - id: 13
+    clip: {fileID: 8300000, guid: 3f32d85f6730d8e4cb6cd1f7e51da2f0, type: 3}
+    category: 0
+    volume: 0.29
+    maxInstances: 2
+    minInterval: 0.15
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -9.3
+  - id: 14
+    clip: {fileID: 8300000, guid: 513cfcdc7de378646bc81aa7d22b0e33, type: 3}
+    category: 0
+    volume: 0.67
+    maxInstances: 2
+    minInterval: 0.3
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -16.5
+  - id: 15
+    clip: {fileID: 8300000, guid: 0898f0c7e7291c14ea8748304606c3ae, type: 3}
+    category: 3
+    volume: 1
+    maxInstances: 1
+    minInterval: 0.6
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -23.2
+  - id: 16
+    clip: {fileID: 8300000, guid: 73868cd34f3911143a843387c23b3485, type: 3}
+    category: 3
+    volume: 0.65
+    maxInstances: 1
+    minInterval: 2
+    sustained: 1
+    duckMusic: 1
+    measuredRmsDb: -16.3
+  - id: 17
+    clip: {fileID: 8300000, guid: b328433409681f841bb0039521b8f004, type: 3}
+    category: 3
+    volume: 0.56
+    maxInstances: 1
+    minInterval: 2
+    sustained: 1
+    duckMusic: 1
+    measuredRmsDb: -14.9
+  - id: 18
+    clip: {fileID: 8300000, guid: a9d4373d27c0c1d4aa388a80ad7f16b5, type: 3}
+    category: 3
+    volume: 0.6
+    maxInstances: 1
+    minInterval: 1
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -24.3
+  - id: 19
+    clip: {fileID: 8300000, guid: e8eab3b5da6c48245903682a347b647c, type: 3}
+    category: 3
+    volume: 0.5
+    maxInstances: 2
+    minInterval: 0.45
+    sustained: 0
+    duckMusic: 0
+    measuredRmsDb: -16.5
+  ambienceVolume: 0.06
+  ambienceFadeSeconds: 3
+  ambience:
+  - cue: 1
+    clip: {fileID: 8300000, guid: e629da4d9f9efd84a8f9b34b15433e19, type: 3}
+    volume: 0.7
+    measuredRmsDb: -22.9
+  - cue: 2
+    clip: {fileID: 8300000, guid: 20f481fbed1b33244824e5be2db131a9, type: 3}
+    volume: 0.39
+    measuredRmsDb: -17.8

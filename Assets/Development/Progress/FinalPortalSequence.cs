@@ -56,6 +56,9 @@ namespace Fyp.Development.Progress
         public AudioSource audioSource;
         public AudioClip arrivalClip, endingMusic;
         [Range(0f, 1f)] public float musicVolume = .45f;
+        [Tooltip("Audio Phase 2: the unified FypAudioManager plays BGM_Ruin2_Tidewell for the reconstruction and ending. " +
+                 "Enable only to restore the legacy endingMusic (Guitar-Gentle) playback; the asset stays assigned.")]
+        public bool playLegacyEndingMusic;
 
         [Header("UI")]
         [Tooltip("Root overlay; registered in InteractionHintManager.modalPanels so prompts stay hidden.")]
@@ -148,6 +151,7 @@ namespace Fyp.Development.Progress
             Vector3 returningHover = focus + toViewer * 6f - side * 3.2f + Vector3.down * 2f;
             var calling = SpawnFragment("CallingFragment", callingMaterial, callingLight, callingTrail, origin);
             var returning = SpawnFragment("ReturningFragment", returningMaterial, returningLight, returningTrail, origin);
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.CrystalEnergy);   // fragment energy gathering
             yield return Animate(1.6f, t =>
             {
                 MoveCamera(shotPosition, shotRotation, Smooth(t));
@@ -182,6 +186,7 @@ namespace Fyp.Development.Progress
                 float giveUp = Time.unscaledTime + 6f;
                 while (!reconstruction.AllRestored && Time.unscaledTime < giveUp) yield return null;
                 if (!reconstruction.AllRestored) reconstruction.SnapRestored();
+                Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.CrystalEnergy);   // portal activation
                 yield return reconstruction.AwakenRunes(.8f);
                 // Same root transform as the Restored Portal: the swap has no position jump or overlap.
                 restoration.CompletePortalSwap();
@@ -199,7 +204,7 @@ namespace Fyp.Development.Progress
             if (callingImpact != null) Keep(Instantiate(callingImpact, focus + side * 1.2f, Quaternion.identity));
             if (returningImpact != null) Keep(Instantiate(returningImpact, focus - side * 1.2f, Quaternion.identity));
             Keep(MakeLight("RestoredPortalLight", focus, new Color(.75f, .8f, 1f), 6f, 16f));
-            if (audioSource != null && endingMusic != null) { audioSource.clip = endingMusic; audioSource.loop = true; audioSource.volume = 0f; audioSource.Play(); }
+            if (playLegacyEndingMusic && audioSource != null && endingMusic != null) { audioSource.clip = endingMusic; audioSource.loop = true; audioSource.volume = 0f; audioSource.Play(); }
             StartNarration(flowLine);
             yield return Animate(3f, t => { if (audioSource != null && audioSource.clip == endingMusic) audioSource.volume = musicVolume * .6f * t; });
 
@@ -225,7 +230,7 @@ namespace Fyp.Development.Progress
             if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
             else { CursorManager.allowCursorLock = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             uiOpen = true;
-            if (audioSource != null && endingMusic != null && !audioSource.isPlaying) { audioSource.clip = endingMusic; audioSource.loop = true; audioSource.volume = 0f; audioSource.Play(); }
+            if (playLegacyEndingMusic && audioSource != null && endingMusic != null && !audioSource.isPlaying) { audioSource.clip = endingMusic; audioSource.loop = true; audioSource.volume = 0f; audioSource.Play(); }
             yield return Animate(.8f, t =>
             {
                 if (endingGroup != null) endingGroup.alpha = Smooth(t);

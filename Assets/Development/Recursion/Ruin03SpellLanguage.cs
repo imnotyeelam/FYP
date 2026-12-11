@@ -274,7 +274,7 @@ namespace Fyp.Development.Recursion
             Expr ParseUnaryCore()
             {
                 if (IsSym("!") || IsSym("-") || IsSym("+")) { var o = Next(); return new Unary { Op = o.Text, A = ParseUnary(), Line = o.Line }; }
-                if (IsSym("++") || IsSym("--")) throw new SpellError(SpellVerdict.UnsupportedFeature, Peek.Line, "++ and -- change the parameter. Pass a new value such as n - 1 instead.");
+                if (IsSym("++") || IsSym("--")) throw new SpellError(SpellVerdict.UnsupportedFeature, Peek.Line, "++ and -- change the parameter itself. Pass a new, smaller value as the argument instead.");
                 return ParsePrimary();
             }
             Expr ParsePrimary()

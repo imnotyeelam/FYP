@@ -43,6 +43,8 @@ public class TeleportManager : MonoBehaviour
         if (controller != null)
             controller.enabled = true;
 
+        Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.Teleport);   // presentation only
+
         if (arrivalReveal && isActiveAndEnabled)
         {
             if (reveal != null) StopCoroutine(reveal);
