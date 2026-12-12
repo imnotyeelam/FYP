@@ -51,7 +51,8 @@ namespace Fyp.Development.Recursion
         /// <summary>Raised after every cast (correct or not). Phase C plays the crystal simulation from result.Trace.</summary>
         public event Action<SpellResult> SpellCast;
 
-        bool moveBefore, cameraBefore, allowBefore, visibleBefore;
+        bool moveBefore, cameraBefore, allowBefore, visibleBefore, navigationBefore;
+        UnityEngine.EventSystems.EventSystem navigationSystem;
         CursorLockMode lockBefore;
 
         public const string Title = "The Guardian's Trial - Awaken the Ancient Crystals";
@@ -104,8 +105,17 @@ namespace Fyp.Development.Recursion
             if (helperNoteText != null) helperNoteText.text = HelperNote;
         }
 
-        // Tab is handled in Update (four spaces); the raw tab character is dropped.
-        char BlockTabCharacter(string text, int index, char added) => added == '\t' ? '\0' : added;
+        // Tab is handled in Update (four spaces); the raw tab character is dropped. Ctrl+Enter casts, so its newline is dropped too.
+        // Only while Enter itself is held: Ctrl+V paste also runs every clipboard character through this validator with Ctrl
+        // held, and its line breaks must be kept (dropping '\n' from CRLF left bare '\r', so pasted lines overlapped on line 1).
+        char BlockTabCharacter(string text, int index, char added)
+        {
+            if (added == '\t') return '\0';
+            var kb = Keyboard.current;
+            if (added == '\n' && kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed) &&
+                (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed)) return '\0';
+            return added;
+        }
 
         // ------------------------------------------------------------------ open / close (modal, cursor and control restore)
         public void Open()
@@ -120,6 +130,12 @@ namespace Fyp.Development.Recursion
             if (cameraFollow != null) cameraFollow.enabled = false;
             if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
             else { CursorManager.allowCursorLock = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+            // The UI module's Submit (bound to Enter) deactivates a focused TMP_InputField even in MultiLineNewline mode,
+            // so plain Enter never reached the editor as a newline. Navigation/Submit is suspended while the console is
+            // open (buttons are mouse-driven; Esc, Tab and Ctrl+Enter are handled in Update) and restored on Close.
+            navigationSystem = UnityEngine.EventSystems.EventSystem.current;
+            navigationBefore = navigationSystem != null && navigationSystem.sendNavigationEvents;
+            if (navigationSystem != null) navigationSystem.sendNavigationEvents = false;
             panel.SetActive(true);
             if (LastResult == null) Present(Solved ? "" : "Write your spell, then press Cast Spell.", Kind.Info);
             RefreshStatus();
@@ -134,6 +150,7 @@ namespace Fyp.Development.Recursion
             if (aiFeedback != null) aiFeedback.Cancel();
             IsOpen = false;
             if (panel != null) panel.SetActive(false);
+            if (navigationSystem != null) { navigationSystem.sendNavigationEvents = navigationBefore; navigationSystem = null; }
             if (movement != null) movement.enabled = moveBefore;
             if (cameraFollow != null) cameraFollow.enabled = cameraBefore;
             if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(false);

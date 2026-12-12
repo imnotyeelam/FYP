@@ -136,7 +136,9 @@ namespace Fyp.Development.Progress
             if (reconstruction != null) reconstruction.BeginSettle(.6f);
 
             Vector3 focus = portalFocus != null ? portalFocus.position : restoration.transform.position + Vector3.up * 6f;
-            Vector3 toViewer = player != null ? player.position - focus : -Vector3.forward;
+            // Fixed cinematic shot from the portal's front (the Main Hub side: RestorationFocus faces into the arch,
+            // so its back vector points out of the front), independent of where the player stands or looks.
+            Vector3 toViewer = portalFocus != null ? -portalFocus.forward : player != null ? player.position - focus : -Vector3.forward;
             toViewer.y = 0f;
             toViewer = toViewer.sqrMagnitude < .01f ? Vector3.back : toViewer.normalized;
             Vector3 side = Vector3.Cross(Vector3.up, toViewer).normalized;
@@ -146,7 +148,9 @@ namespace Fyp.Development.Progress
             if (reconstruction != null) FrameReconstruction(toViewer, side, out shotPosition, out shotRotation);
 
             // 0-1.6 s: glide to the portal shot while both fragments rise from the player.
-            Vector3 origin = (player != null ? player.position : focus + toViewer * 6f) + Vector3.up * 1.6f;
+            // Fragments rise from the player, or from the front of the arch when the player stands behind it (stays in shot).
+            bool playerInFront = player != null && Vector3.Dot(player.position - focus, toViewer) > 0f;
+            Vector3 origin = (playerInFront ? player.position : focus + toViewer * 6f) + Vector3.up * 1.6f;
             Vector3 callingHover = focus + toViewer * 6f + side * 3.2f + Vector3.down * 2f;
             Vector3 returningHover = focus + toViewer * 6f - side * 3.2f + Vector3.down * 2f;
             var calling = SpawnFragment("CallingFragment", callingMaterial, callingLight, callingTrail, origin);

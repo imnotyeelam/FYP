@@ -160,6 +160,8 @@ namespace Fyp.Development.Recursion
             entry.projectileHost.SetActive(true);
             foreach (var particles in projectile.GetComponentsInChildren<ParticleSystem>(true))
                 if (!particles.isPlaying) particles.Play();
+            // Staff Activation SFX starts as the energy begins its flight to the staff (once per activation).
+            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.StaffActivation);
             for (float elapsed = 0; elapsed < definition.flightSeconds; elapsed += Time.unscaledDeltaTime)
             {
                 float t = Mathf.Clamp01(elapsed / definition.flightSeconds);
@@ -173,7 +175,6 @@ namespace Fyp.Development.Recursion
             projectile.transform.position = definition.focusMarker.position;
             cameraRig.Track(1f, definition.focusMarker.position, definition.cameraEndView);
             RestoreAppearance(entry); definition.chaoticOrb.SetActive(false); entry.restored = true;
-            Fyp.Development.Audio.FypSfx.Play(Fyp.Development.Audio.SfxId.StaffActivation);
             foreach (var particles in projectile.GetComponentsInChildren<ParticleSystem>(true))
                 particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             yield return cameraRig.Focus(definition.focusMarker.position, focusSeconds);

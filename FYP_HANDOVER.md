@@ -2976,3 +2976,47 @@ Release configuration (no gameplay, learning content, UI layout, audio or backen
 - **`.gitignore`:** now ignores `/Build.zip`. The local archive is kept on disk and is not committed.
 
 Not yet done: the standalone build and full playtest ("Remaining release tests"), then participant evaluation.
+
+## 75. Internal testing fixes: Ruin III Enter, Final Portal camera, Ruin III crystal ring (12 Dec 2026), implemented, not committed
+
+- **Ruin III code editor, plain Enter = newline** (`Ruin03SpellConsole.cs`).
+  - Cause: the EventSystem's `InputSystemUIInputModule` sends Submit (bound to Enter) to the selected object, and `TMP_InputField.OnSubmit` always calls `DeactivateInputField()`, even in `MultiLineNewline`.
+  - Fix: `Open()` saves and turns off `EventSystem.sendNavigationEvents` while the console is open; `Close()` restores it, so other panels are unaffected. The console's buttons are mouse-driven, and Esc, Tab and Ctrl+Enter are handled in its `Update`, so nothing else changes.
+  - Also: the input validator drops the `'\n'` character typed with Ctrl+Enter, so a cast no longer adds a blank line. It does this only while **Ctrl and Enter are both held**.
+  - **Paste regression found and fixed (12 Dec 2026):** the first version dropped `'\n'` whenever Ctrl was held.
+    - TMP pastes on Ctrl+V by calling `Append(clipboard)`, which sends every clipboard character through `onValidateInput` while Ctrl is held. Every pasted `'\n'` was therefore removed.
+    - Windows clipboard text is CRLF, so bare `'\r'` characters remained. These made the lines render on top of each other on line 1; the status bar read "Line 1, Col 103", and the whitespace-insensitive validator still accepted the code.
+    - This was a newline-processing fault, not a rendering one. Pasted CRLF and LF are now inserted exactly as before the Enter fix. The Line/Col counter resets on `'\n'`, so its CRLF counts are correct.
+  - Unchanged: Tab indent, Esc close, the Line/Col status and the draft kept between sessions.
+- **Final Portal restoration camera** (`FinalPortalSequence.cs`).
+  - The shot direction used to follow the player's position. It is now fixed to the portal's front (Main Hub side, `-RestorationFocus.forward` = +Z), with the existing reconstruction framing.
+  - If the player stands behind the arch, the fragments rise from in front of it, so they stay in shot.
+  - Unchanged: camera and control restoration (`RestoreControl` after the ending's Continue), the story ending pose and all progression.
+- **Ruin III crystal layout** (scene only; `CozyWoodland_Production.unity`, 16 transform overrides).
+  - The five groups (`R3_CrystalPlinth_n`, `R3_Numeral_n`, `R3_Crystal_n`, `R3_MK_Crystal_n`) were rotated about the platform centre (0, -1496) at the same 7.6 m radius.
+  - Old layout: a 30°–150° arc behind the platform, about 3.9 m apart. New layout: an even pentagon at 72° spacing (crystals 1→5 at 234°, 162°, 90°, 18°, 306°), with the console centred in the front gap.
+  - Numerals still face the platform. Runtime uses only `Ruin03CrystalSimulation.crystals[]`, and nothing looks the groups up by name.
+  - Old world positions, to restore: 1 (-6.58, -1492.20), 2 (-3.80, -1489.42), 3 unchanged (0, -1488.40), 4 (3.80, -1489.42), 5 (6.58, -1492.20).
+- **Checks:**
+  - Compiled with no new warnings.
+  - Play Mode, run in-engine:
+    - Submit deactivates the field (the bug's cause reproduced).
+    - Navigation is off while the console is open and restored on Close.
+    - Enter inserts a newline, the field keeps focus and the status shows Line 3.
+    - A raw Tab is still blocked.
+  - The Final Portal was run with the player behind the arch: the camera held (0.2, 9.1, 5.6) facing −Z and framed the full reconstruction.
+  - The simulation camera and lectern renders keep clear sightlines.
+  - The scene was clean after Play.
+- **Paste fix checks (Play Mode, Ctrl held via `InputState.Change`, clipboard restored afterwards):**
+  - CRLF paste: 3 lines, status Line 3, Col 2.
+  - LF paste: 3 lines, status Line 3, Col 2.
+  - Ctrl+Enter: no newline.
+  - Plain Enter: newline, the field keeps focus.
+  - Raw Tab: still blocked.
+- **Not automated:** real keyboard typing, the Ctrl+Enter cast and Esc. The Editor would not take injected OS keys while unfocused, so do a quick manual check.
+- **Ruin II Staff Activation SFX timing (12 Dec 2026)** (`Ruin02AirRestoration.PlaySequence`, shared by all four staffs).
+  - `FypSfx.Play(SfxId.StaffActivation)` now runs once when the energy projectile is activated and begins its flight, after the camera's enter move. It used to run after the flight, when the staff was restored.
+  - The old call was removed. Clip, volume, processing, mixer, animation timings, VFX, BGM and progression are unchanged.
+  - Verified in Play Mode: the sequences were triggered via `OnAbsorbMagic(1..4)`, with the challenge `open` flag set by reflection for the test only.
+    - For each staff, the SFX started exactly once, in the same frame as the launch: Air at 1.21 s, Earth, Fire and Ice at 0.55–0.56 s. The arrival 1.7 s later played nothing extra.
+    - Re-triggering a restored staff was ignored, and all four ended restored.
