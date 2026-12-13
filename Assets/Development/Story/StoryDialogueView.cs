@@ -7,7 +7,7 @@ using Fyp.Development.UI;
 namespace Fyp.Development.Story
 {
     /// <summary>Shared bottom-of-screen narrative dialogue: speaker name and one passage at a time on parchment.
-    /// Passages are typed out (StoryTypewriter); Space reveals, then continues. Nothing advances by itself.
+    /// Passages are typed out (StoryTypewriter); Space or a click reveals, then continues. Nothing advances by itself.
     /// Presentation only: StoryDirector owns input locking and event completion.</summary>
     public sealed class StoryDialogueView : MonoBehaviour
     {
@@ -56,7 +56,7 @@ namespace Fyp.Development.Story
             gameObject.SetActive(false);
         }
 
-        /// <summary>Types each passage; Space reveals the passage, then continues. Every passage is shown.</summary>
+        /// <summary>Types each passage; Space or a click reveals the passage, then continues. Every passage is shown.</summary>
         public IEnumerator Play(string speaker, string[] lines)
         {
             Skipped = false; // kept for StoryDirector; narrative sequences can no longer be skipped

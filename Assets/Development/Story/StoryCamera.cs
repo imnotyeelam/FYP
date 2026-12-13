@@ -42,7 +42,7 @@ namespace Fyp.Development.Story
             var root = (RectTransform)transform;
             fade = StoryUi.Image("Fade", root, Vector2.zero, Vector2.one, null, new Color(0f, 0f, 0f, 0f));
             skipPrompt = StoryUi.Text("SkipPrompt", root, new Vector2(.78f, .015f), new Vector2(.985f, .055f), font, 19, new Color(1f, .97f, .9f, .6f), TextAlignmentOptions.BottomRight);
-            skipPrompt.text = "Press [Space] to Skip";
+            skipPrompt.text = "Press [Space] or click to skip";
             skipPrompt.textWrappingMode = TextWrappingModes.NoWrap;
             skipPrompt.outlineWidth = .15f; skipPrompt.outlineColor = new Color32(40, 30, 20, 140);
         }

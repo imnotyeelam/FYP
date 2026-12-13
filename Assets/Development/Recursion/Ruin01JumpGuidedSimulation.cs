@@ -17,6 +17,8 @@ namespace Fyp.Development.Recursion
         public TMP_Text heading, code, instruction, state;
         public TMP_Text[] stackFrames;
         public UnityEngine.UI.Image[] previewLandings;
+        [Tooltip("Focus highlight per example landing (soft amber rounded fill + dark brown rounded border, drawn behind the landing). Shown only on the landing of the leap being made.")]
+        public UnityEngine.UI.Image[] previewFocus;
         public RectTransform previewOrb;
         public UnityEngine.UI.Button previous, next, finish, close;
         public bool IsOpen { get; private set; }
@@ -89,6 +91,7 @@ namespace Fyp.Development.Recursion
             next.interactable = true; finish.gameObject.SetActive(Checkpoint == 7);
             ExampleLeaps = Checkpoint == 7 ? 3 : 0;
             for (int i=0;i<3;i++) previewLandings[i].color = Checkpoint == 7 ? LandingReached : LandingPending;
+            ShowFocus(-1);   // only the return-phase leaps (checkpoint 7 of 8) have a visual action
             MoveOrb(ExampleLeaps,0);
             int depth = Checkpoint <= 0 || Checkpoint == 7 ? 0 : Mathf.Clamp(Checkpoint - 1,1,4);
             if (Checkpoint == 1) depth = 1;
@@ -126,7 +129,7 @@ namespace Fyp.Development.Recursion
             ShowStack(3); yield return new WaitForSecondsRealtime(.35f);
             for(int i=0;i<3;i++)
             {
-                int n=i+1; ShowCode(3);
+                int n=i+1; ShowCode(3); ShowFocus(i);
                 state.text=$"n = {n}   |   Phase: Return   |   Stack depth: {StackDepth}   |   Example leap {i+1}";
                 float elapsed=0;
                 while(elapsed<.65f){elapsed+=Time.unscaledDeltaTime;MoveOrb(i,Mathf.Clamp01(elapsed/.65f));yield return null;}
@@ -135,6 +138,12 @@ namespace Fyp.Development.Recursion
             }
             ShowCode(4); state.text="Phase: Return complete   |   Stack depth: 0   |   Example leaps: 3";
             unwound=true; unwind=null; next.interactable=true;
+        }
+        // Playtest guidance: persistent focus frame on the landing of the current leap; the last one stays until the step changes.
+        void ShowFocus(int landing)
+        {
+            if(previewFocus==null)return;
+            for(int i=0;i<previewFocus.Length;i++)if(previewFocus[i]!=null)previewFocus[i].gameObject.SetActive(i==landing);
         }
         void MoveOrb(int start,float t)
         {

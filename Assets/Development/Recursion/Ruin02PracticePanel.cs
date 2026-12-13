@@ -14,6 +14,7 @@ namespace Fyp.Development.Recursion
         public TMP_InputField input;
         public Button submit;
         Ruin02PracticeController controller;
+        bool continueWasShown;
 
         public void Bind(Ruin02PracticeController owner)
         {
@@ -73,7 +74,10 @@ namespace Fyp.Development.Recursion
                 details.nextButton.interactable=true;
                 var label=details.nextButton.GetComponentInChildren<TMP_Text>();
                 if(label!=null)label.text="Continue";
+                // Playtest feedback: draw the eye once when Continue first becomes available (two gentle pulses).
+                if(!continueWasShown)Fyp.Development.UI.FypUiGlowPulse.Play(details.nextButton.image);
             }
+            continueWasShown=continueCallDown;
         }
         void Update(){if(controller!=null && submit.gameObject.activeSelf)submit.interactable=controller.CanSubmit && !string.IsNullOrWhiteSpace(input.text);}
         void OnDestroy()

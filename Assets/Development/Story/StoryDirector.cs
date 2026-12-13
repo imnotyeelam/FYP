@@ -61,7 +61,7 @@ namespace Fyp.Development.Story
         [Min(4f)] public float blessingRadius = 24f;
 
         readonly HashSet<string> done = new HashSet<string>();
-        bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed, ruin3BookRead;
+        bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed, ruin3BookRead, ruin3TrialGuided;
         Region region = Region.Unknown;
         float regionSince;
         CharacterController playerController;
@@ -70,6 +70,14 @@ namespace Fyp.Development.Story
         public Region CurrentRegion => region;
         public bool HasPlayed(string id) => done.Contains(id);
         public string CurrentObjective { get; private set; }
+
+        // ---- Navigation trail (presentation only; read by Wayfinding/ObjectiveTrail, never affects progression) ----
+        /// <summary>Trail destination key for the current objective in the current region, or null (none / free exploration).</summary>
+        public string TrailDestination { get; private set; }
+        /// <summary>Current region name (StoryDirector.Region), matched against TrailNavRegion.regionId.</summary>
+        public string TrailRegion => region.ToString();
+        /// <summary>Same rule as the objective HUD: hidden during dialogue, cinematics, challenges, simulations and modal UI.</summary>
+        public bool TrailVisible { get; private set; }
 
         void Awake()
         {
@@ -92,7 +100,7 @@ namespace Fyp.Development.Story
         public void BeginNewPlaythrough()
         {
             StopAllCoroutines();
-            done.Clear(); ruin1BookSeen = ruin2StudySeen = bridgeCrossed = harvestConsoleUsed = ruin3BookRead = false; busy = false;
+            done.Clear(); ruin1BookSeen = ruin2StudySeen = bridgeCrossed = harvestConsoleUsed = ruin3BookRead = ruin3TrialGuided = false; busy = false;
             if (blessing != null) blessing.ResetToDormant();
             StartCoroutine(RunOpening());
         }
@@ -225,6 +233,27 @@ namespace Fyp.Development.Story
             }
         }
 
+        /// <summary>Hub trail destination for the current objective (keys match the hub TrailNavRegion destinations).
+        /// Only objectives with a hub location are mapped; free exploration and in-ruin objectives return null. The
+        /// optional Ruin III stone is offered only while its optional objective is active; the region's gate check
+        /// additionally hides it while the stone is sealed.</summary>
+        string ComputeTrailDestination()
+        {
+            if (region != Region.Hub) return null;
+            switch (CurrentObjective)
+            {
+                case StoryScript.Objectives.FindSanctuary:
+                case StoryScript.Objectives.ReturnSanctuary:
+                case StoryScript.Objectives.RestorePortal: return "Portal";
+                case StoryScript.Objectives.TravelSkyward: return "Ruin1";
+                case StoryScript.Objectives.TravelTidewell: return "Ruin2";
+                case StoryScript.Objectives.ReturnTree:
+                case StoryScript.Objectives.ReceiveBlessing: return "AncientTree";
+                case StoryScript.Objectives.VisitRuin3: return "Ruin3";
+                default: return null;
+            }
+        }
+
         /// <summary>Ruin III objectives from actual state. Reading the Magic Book is guidance, never a gate:
         /// opening the Spell Console also moves the objective on.</summary>
         string Ruin3Objective()
@@ -244,7 +273,9 @@ namespace Fyp.Development.Story
         {
             if (!CanReadRuin3Book) return false;
             ruin3BookRead = true;
-            StartCoroutine(RunEvent(Find(StoryScript.I_Ruin3MagicBook), false));
+            // Playtest feedback: after the first full reading, guide the camera once to the (optional) Guardian's Trial console.
+            bool guide = !ruin3TrialGuided && ruin3Console != null && !ruin3Console.Solved;
+            StartCoroutine(RunEvent(Find(StoryScript.I_Ruin3MagicBook), false, guide ? ruin3Console.transform : null));
             return true;
         }
 
@@ -277,6 +308,8 @@ namespace Fyp.Development.Story
                 hud.Set(CurrentObjective, "Fragments collected: " + (progress != null ? progress.FinalPortalProgress : "0/2"));
                 hud.Visible = done.Contains(StoryScript.Opening) && !busy && SafeToShowHud();
             }
+            TrailVisible = done.Contains(StoryScript.Opening) && !busy && SafeToShowHud();
+            TrailDestination = ComputeTrailDestination();
 
             if (!busy && done.Contains(StoryScript.Opening) && SafeToPresent())
             {
@@ -358,12 +391,12 @@ namespace Fyp.Development.Story
 
         IEnumerator RunEvent(StoryEvent e) => RunEvent(e, true);
 
-        IEnumerator RunEvent(StoryEvent e, bool once)
+        IEnumerator RunEvent(StoryEvent e, bool once, Transform guideAfter = null)
         {
             busy = true;
             if (once) done.Add(e.id); // completed even when skipped; never replays
             Lock();
-            bool cameraMoves = storyCamera != null && (e.poseDuring != null || e.lookDuring != null || e.lookAfter != null);
+            bool cameraMoves = storyCamera != null && (e.poseDuring != null || e.lookDuring != null || e.lookAfter != null || guideAfter != null);
             if (cameraMoves) storyCamera.Take();
             if (cameraMoves && e.poseDuring != null) yield return storyCamera.BlendTo(e.poseDuring, 1.6f);
             else if (cameraMoves && e.lookDuring != null) yield return storyCamera.LookAt(e.lookDuring, 1.4f, 0f);
@@ -378,12 +411,33 @@ namespace Fyp.Development.Story
                     yield return storyCamera.LookAt(e.lookAfter, 1.7f, 9f, 0f);
                     yield return StoryCamera.Wait(1.1f);
                 }
-                if (!skipped && e.faceLookAfter && e.lookAfter != null) yield return storyCamera.ReleaseFacing(e.lookAfter.position, 1.1f);
+                if (!skipped && guideAfter != null)
+                {
+                    ruin3TrialGuided = true;   // once per adventure (scene state; Replay / Main Menu reload resets it)
+                    yield return storyCamera.Blend(GuidePosition(guideAfter), GuideRotation(guideAfter), storyCamera.cam.fieldOfView, 1.6f);
+                    yield return StoryCamera.Wait(2.5f);
+                    yield return storyCamera.ReleaseFacing(guideAfter.position, 1.3f);
+                }
+                else if (!skipped && e.faceLookAfter && e.lookAfter != null) yield return storyCamera.ReleaseFacing(e.lookAfter.position, 1.1f);
                 else yield return storyCamera.Release(skipped ? .45f : 1.1f, false);
             }
             Unlock();
             busy = false;
         }
+
+        /// <summary>Framing shot for camera guidance: 5 m from the target on the camera's side, slightly raised, pulled in before any blocker.</summary>
+        Vector3 GuidePosition(Transform target)
+        {
+            Vector3 dir = storyCamera.cam.transform.position - target.position; dir.y = 0f;
+            dir = dir.sqrMagnitude > .01f ? dir.normalized : target.forward;
+            Vector3 offset = dir * 5f + Vector3.up * 1.6f;
+            Vector3 from = target.position + Vector3.up * .3f;
+            if (Physics.Raycast(from, offset.normalized, out var hit, offset.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                offset = offset.normalized * Mathf.Max(2.5f, hit.distance - .4f);
+            return target.position + offset;
+        }
+
+        Quaternion GuideRotation(Transform target) => Quaternion.LookRotation(target.position + Vector3.up * .1f - GuidePosition(target));
 
         IEnumerator RunOpening()
         {
@@ -447,12 +501,12 @@ namespace Fyp.Development.Story
 
         float cinematicSkipArmedAt;
 
-        // Space skips only the environment cinematic (never narration). Each press is consumed once (StoryTypewriter),
-        // so the press that finished the storybook cannot carry over.
+        // Space or a left click skips only the environment cinematic (never narration). Each press is consumed once
+        // (StoryTypewriter.ConsumeAdvance, shared with narration), so the press that finished the storybook cannot carry over.
         bool SkipPressed()
         {
             if (storyCamera == null) return false;
-            if (!storyCamera.SkipRequested && Time.unscaledTime >= cinematicSkipArmedAt && StoryTypewriter.ConsumeSpace())
+            if (!storyCamera.SkipRequested && Time.unscaledTime >= cinematicSkipArmedAt && StoryTypewriter.ConsumeAdvance())
                 storyCamera.SkipRequested = true;
             return storyCamera.SkipRequested;
         }

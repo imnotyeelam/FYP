@@ -68,7 +68,25 @@ namespace Fyp.Development.Recursion
             previousButton.onClick.AddListener(Previous);
             replayButton.onClick.AddListener(Replay);
             closeButton.onClick.AddListener(Close);
-            checkpointSlider.onValueChanged.AddListener(Jump);
+            MakeReadOnly(checkpointSlider);
+        }
+
+        /// <summary>Playtest fix: the checkpoint slider is progress display only. No drag, click or keyboard
+        /// adjustment (raycasts blocked, navigation off, not interactable, no Jump listener); Present still updates it. Styling unchanged
+        /// (transition None, so no disabled tint); the draggable handle is hidden, the fill shows progress.</summary>
+        static void MakeReadOnly(Slider slider)
+        {
+            if (slider == null) return;
+            var group = slider.GetComponent<CanvasGroup>();
+            if (group == null) group = slider.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            slider.navigation = new Navigation { mode = Navigation.Mode.None };
+            slider.transition = Selectable.Transition.None;   // no disabled tint (the tint target is the hidden handle)
+            slider.interactable = false;                       // Slider ignores pointer, drag and move events
+            if (slider.handleRect != null) slider.handleRect.gameObject.SetActive(false);
+            if (UnityEngine.EventSystems.EventSystem.current != null &&
+                UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject == slider.gameObject)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
         }
 
         public void Disconnect()

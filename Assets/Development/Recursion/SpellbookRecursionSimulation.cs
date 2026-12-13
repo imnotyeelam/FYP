@@ -28,6 +28,8 @@ namespace Fyp.Development.Recursion
             playback=new RecursionPlayback(BridgeRecursionLesson.Create(3));
             details.Initialize(NextStep,PreviousStep,Replay,()=>CloseRequested?.Invoke(),JumpToStep);
             initialized=true;
+            // Playtest guidance: permanent observation note at the bottom of the left-hand page.
+            Fyp.Development.UI.FypObserveNote.Attach((RectTransform)diagram.transform, diagram.status);
         }
         private void OnEnable(){EnsureInitialized();Render();}
         public void NextStep(){EnsureInitialized();playback.Next();Render();}

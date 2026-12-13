@@ -29,6 +29,8 @@ namespace Fyp.Development.Recursion
             playback = new RecursionPlayback(lesson.Trace);
             details.Initialize(NextStep, PreviousStep, Replay, () => CloseRequested?.Invoke(), JumpToStep);
             initialized = true;
+            // Playtest guidance: permanent observation note at the bottom of the left-hand page.
+            if(diagram!=null)Fyp.Development.UI.FypObserveNote.Attach((RectTransform)diagram.transform, diagram.status);
         }
         void OnEnable() { EnsureInitialized(); Render(); }
         public void NextStep() { EnsureInitialized(); playback.Next(); Render(); }

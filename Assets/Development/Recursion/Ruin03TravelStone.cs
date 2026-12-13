@@ -16,7 +16,7 @@ namespace Fyp.Development.Recursion
     /// control (the dispatcher already blocks modal UI and unlocked cursors). Reads progress only; never grants.
     /// Developer Mode's own Ruin III teleport is separate and unaffected.
     /// </summary>
-    public sealed class Ruin03TravelStone : MonoBehaviour, ISharedInteractionTarget
+    public sealed class Ruin03TravelStone : MonoBehaviour, ISharedInteractionTarget, Fyp.Development.Wayfinding.ITrailGate
     {
         [Header("Travel")]
         public Transform player;
@@ -57,6 +57,8 @@ namespace Fyp.Development.Recursion
 
         /// <summary>Latched for the playthrough (scene session); the tracker's completion never reverts either.</summary>
         public bool Unlocked { get; private set; }
+        /// <summary>Navigation trail: a sealed gateway is never a trail destination (read-only, same rule as Unlocked).</summary>
+        public bool TrailGateOpen => !requireMainStory || Unlocked || (progress != null && progress.IsMainStoryCompleted);
 
         bool ControlOwned =>
             (story != null && story.IsBusy) ||

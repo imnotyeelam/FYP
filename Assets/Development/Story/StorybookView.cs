@@ -8,7 +8,7 @@ namespace Fyp.Development.Story
 {
     /// <summary>Full-screen opening storybook played as a short cinematic: large illustrations at their own aspect
     /// ratio, edges feathered into the matching paper colour, slow drift, crossfades and narration near the bottom.
-    /// Narration is typed out (StoryTypewriter); Space reveals it, then turns the page. Nothing advances by itself.</summary>
+    /// Narration is typed out (StoryTypewriter); Space or a click reveals it, then turns the page. Nothing advances by itself.</summary>
     public sealed class StorybookView : MonoBehaviour
     {
         public TMP_FontAsset font;
@@ -99,7 +99,7 @@ namespace Fyp.Development.Story
             if (feather != null) feather.color = new Color(c.r, c.g, c.b, 1f);
         }
 
-        /// <summary>Shows every page: crossfade, then the narration is typed out. Space reveals the narration, then
+        /// <summary>Shows every page: crossfade, then the narration is typed out. Space or a click reveals the narration, then
         /// turns to the next illustration. Nothing advances by itself and the book cannot be skipped.</summary>
         public IEnumerator Run(StoryPage[] pages)
         {

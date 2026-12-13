@@ -3020,3 +3020,382 @@ Not yet done: the standalone build and full playtest ("Remaining release tests")
   - Verified in Play Mode: the sequences were triggered via `OnAbsorbMagic(1..4)`, with the challenge `open` flag set by reflection for the test only.
     - For each staff, the SFX started exactly once, in the same frame as the launch: Air at 1.21 s, Earth, Fire and Ice at 0.55–0.56 s. The arrival 1.7 s later played nothing extra.
     - Re-triggering a restored staff was ignored, and all four ended restored.
+
+## 76. Internal playtest feedback: simulation attention guidance, Ruin III trial camera guidance (13 Dec 2026), implemented, not committed
+
+**Feedback (internal playtest):**
+1. While reading the code panel, a player worried about missing changes in the guided-simulation view.
+2. The Guardian's Trial workstation (Ruin III Spell Console) was hard to notice.
+3. One player asked for more complex recursion challenges and noted that Seal the Magic and Magical Harvest feel similar.
+
+**1. Guided simulation: visual attention guidance**
+- **Inspected first:**
+  - Bridge, staff and harvest guides: their 2D diagrams switched state instantly with no change cue. Only the harvest guide had a gold focus frame.
+  - Code panel: already highlights the active line (`>n` plus colour). Jump guide: an animated orb and recolouring landings.
+  - No guide had a note telling the player to watch the diagram or use Previous, Next and Replay.
+- **Change-linked pulse** (**superseded and removed 13 Dec 2026 by persistent gold focus frames, section 79**): `Development/UI/FypUiPulse.cs`.
+  - A 0.6 s unscaled brightness pulse on the diagram element whose state changed in the current step, so the eye goes from the highlighted line to its effect. The colour rises once toward white (at most 35 %, alpha kept) and falls back to the element's state colour: a single soft rise and fall, no flashing.
+  - Scale and position are never touched. The colour-coded states are kept: the pulse adopts any colour the diagram assigns mid-pulse (rapid Previous, Next or Replay) and always ends on it. Closing the panel stops the pulse on the intended colour.
+  - **Revision (13 Dec 2026, owner feedback):** this replaced the first version, a 0.55 s, 16 % scale pulse, which looked awkward, especially in the bridge diagram. Callers and the change detection are unchanged.
+  - Wired into:
+    - `BridgeDiagramView`: the stone whose colour changed.
+    - `Ruin02StaffDiagramView`: the staff indicator.
+    - `Ruin02FarmGuideDiagramView`: a plot newly checked or picked.
+    - `Ruin01JumpGuidedSimulation.Unwind`: each landing as it is reached.
+  - The first presentation after load never pulses.
+- **Observe note** (revised 13 Dec 2026 after owner feedback that the status-line note looked crowded): new `Development/UI/FypObserveNote.cs`.
+  - **Wording:** "Watch the simulation as you step through the code. Use Previous, Next or Replay to learn at your own pace." All three guides have a Replay button.
+  - **What it is:** a separate TMP text, `ObserveNote`, created once at runtime from each simulation's `EnsureInitialized`. It is a child of the left-hand page, outside the diagram and outside any layout, so it moves nothing; it needs no scene edits.
+  - **Placement, identical in all three guides:** anchored bottom-centre, 42 px above the page's bottom edge, 80 px tall, spanning the diagram status column, centre-aligned.
+  - **Style:** the page's own Vanilla Caramel font at 24 pt (auto-size 20-24), regular style, in the farm legend's muted ink. It is visible at every checkpoint.
+  - **Removed:** the first version (owner's longer wording, 70 % italics appended under the status line on checkpoint 1 only).
+  - **Used by:** `SpellbookRecursionSimulation`, `Ruin02SpellbookSimulation` and `Ruin02FarmGuideSimulation`.
+  - **Not in the explanation box:** the staff and harvest explanation boxes (62-67 px) only hold two lines.
+  - **Jump guide:** no note; it has no Replay button and its texts already say "observe"/"Watch".
+- **Unchanged:** no new panels, objects, waits or interaction steps; lesson content, trace timing, layout, buttons, the slider and Finish gating are unchanged.
+
+**2. Ruin III: Guardian's Trial camera guidance**
+- **Reuses StoryDirector's existing guidance path** (the same `RunEvent` and `StoryCamera` mechanism as the Ruin I -> Ruin II `lookAfter`/`faceLookAfter` guidance).
+- **Sequence:**
+  1. `ReadRuin3Book` passes `ruin3Console.transform` as an optional `guideAfter` when `!ruin3TrialGuided && !ruin3Console.Solved`.
+  2. After the last Magic Book line, the camera blends for 1.6 s to a framing shot. The shot is 5 m from the console on the camera's side, 1.6 m up, and pulled in front of any collider.
+  3. It holds for 2.5 s.
+  4. `ReleaseFacing(console, 1.3 s)` restores the follow camera behind the player, facing the workstation.
+  5. Cursor, controls and the busy flag are restored by the existing `Unlock`.
+- **Once per adventure:** the `ruin3TrialGuided` flag is runtime scene state, so Replay and Main Menu reset it with the scene load; `BeginNewPlaythrough` also clears it.
+- **Unchanged:** later readings play exactly as before; no new audio; no scene, workstation, objective or requirement changes. The trial stays optional.
+
+**3. Challenge difficulty (documentation only):** the request for more complex recursion challenges and the Seal the Magic / Magical Harvest similarity are recorded here as a potential future improvement. Per the owner, no questions, difficulty or levels were changed; the current learning progression and research scope stay approved.
+
+**Verification (Play Mode, production scene; opening skipped and the player placed by reflection, Play Mode only; Space injected via the Input System):**
+- Compile and Console: clean compile, no new errors or warnings.
+- **Bridge guide:** pulses fired only on `placeStone(3)` (checkpoint 3) and `placeStone(2)` (checkpoint 7).
+- **Staff guide:** one pulse on the matching staff at each `absorbMagic(1..4)` step (checkpoints 17, 20, 23 and 26); Previous from the final step made no pulse.
+- **Harvest guide:** pulses only on the plot being checked or picked (checkpoints 18/19, 22, 25/26 and 29/30).
+- **Observe note:** shown at checkpoint 1 and after Replay, not after it. Screenshots at 1920x1080 showed it fitting with no overlap in all three panels (harvest legend clear).
+  - **Revised placement** (layout numbers in Play Mode, no screenshots): all three notes sit in the same band (page y -455 to -375, page bottom -497), aligned to each status column. Two lines at 24 pt, text height 61 px. The lowest existing text (legend or status) is at least 48 px above, so nothing overlaps. Still shown after several steps; the status line no longer carries a note. The owner is checking the visual result manually.
+- **Ruin III, first reading:**
+  - After the dialogue the camera moved from 10.6 m to 5.2 m from the console, with the console centred (1° off-axis), and held there 2.5 s. A screenshot showed the lectern clearly framed.
+  - About 5.4 s after the dialogue: follow camera on, cursor Locked and hidden, movement on, FOV 60, objective "Write your own awakening spell.", console not opened, not solved.
+- **Ruin III, second reading:** no guidance; normal 1.1 s release.
+- **After Play:** scene not dirty; ProjectSettings unchanged.
+- **Not run:**
+  - The jump-guide landing pulse in Play Mode (one-line call; the guide needs the real jump prerequisites).
+  - The brightness-pulse revision was compile-checked only; the owner is checking the visual effect manually. The pulse trigger points listed above are unchanged.
+  - Real keyboard and mouse play-through.
+  - The 1024x768 layout of the observe note.
+
+## 77. Internal playtest fixes: read-only simulation sliders, Ruin I bridge answer shuffle (13 Dec 2026), implemented, not committed
+
+**1. Guided-simulation progress sliders are read-only** (`RecursionPanelView.Initialize` -> new `MakeReadOnly`)
+- **Applies to** every guide built on `RecursionPanelView`: the Ruin I bridge, Ruin II staff and Magical Harvest guides, plus the legacy `RuinRecursionVisualizer`.
+  - The bridge-practice and Seal the Magic practice panels have their slider GameObject inactive and no code drives it, so they are unaffected.
+  - The jump guide has no slider.
+- **What changed:**
+  - The slider's `Jump` listener is no longer added, and a `CanvasGroup` blocks raycasts.
+  - Navigation is None, and `interactable = false` with transition None. The tint target was the handle and its normal colour is white, so the look is unchanged.
+  - The draggable handle is hidden; the fill bar and the "Checkpoint n / N" text show progress.
+- **Unchanged:** `Present` still updates the value with `SetValueWithoutNotify`. Previous, Next, Replay, Close, Finish and lesson progression are unchanged; `JumpToStep` stays public but no UI calls it.
+
+**2. Ruin I bridge practice answer shuffle** (`BridgePracticePanel.Shown`)
+- **How it shuffles:** each decision's options are shuffled with Fisher-Yates (`UnityEngine.Random.Range(0, k+1)`) the first time that question is shown.
+- **Stability:** the order is kept per question ID on the scene's panel instance. Retries and closing and reopening the challenge reuse it. Replay and Main Menu reload the scene, which gives a new order.
+- **Validation:** the buttons bind and submit the answer's `Id`, as before, so validation (`BridgePracticeSession.Submit`), feedback text, the Magic Tutor request, the selection highlight and simulation progression do not depend on the button index.
+- **Unchanged:** questions, answers and feedback.
+
+**Backend:** not modified or investigated (the owner is upgrading Render separately).
+
+**Verification** (Play Mode, synchronous in-engine checks, no playthrough or screenshots):
+- Compile and Console: clean; only the existing vendor warnings.
+- **Sliders, in all three guides:**
+  - Two Next presses moved the index and the slider to 2 together, and Replay returned both to 0.
+  - Forced Move-right and PointerDown events on the slider changed neither the slider nor the lesson index.
+  - The handle is hidden, `interactable` is false and navigation is None.
+- **Shuffle, all six decisions:**
+  - Each displayed order is a permutation of the original answers and is identical on repeated calls.
+  - The correct answer appears at positions 0, 2, 0, 2, 1 and 1.
+  - The same shuffle loop run 30,000 times over three items gave about 5,000 per ordering (4,948-5,050).
+  - Submitting the correct ID to a session returned Correct.
+- **After Play:** scene not dirty.
+- **Not run:**
+  - A real mouse drag on the slider (pointer raycasts could not be sampled without a rendered frame).
+  - A full bridge-practice playthrough with shuffled buttons.
+  - Checking that the order changes after an actual Replay.
+
+## 78. Internal playtest UX: travel-stone labels, mouse-click story reading, Ruin II Continue guidance (13 Dec 2026), implemented, not committed
+
+**1. Travel-stone labels** (scene `CozyWoodland_Production.unity`, edited through Unity serialization with Undo)
+- **Which labels:** the five world-space `FypBillboard` stone labels:
+  - Ruin I "Return to Hub" (`Ruin01ReturnStoneVisual/TeleportStone/DestinationLabel`).
+  - Ruin II "Magical Farm" / role names (`MagicalFarmGatewayStone/DestinationLabel`, text from `Ruin02ReturnStoneLabel`) and "Return to Main Hub" (`ReturnInteractionPoint/DestinationLabel`).
+  - Farm "Return to Ritual Chamber" (`FarmReturnPoint/GatewayLabel`).
+  - Ruin III "Magic Return Stone" (`R3_ReturnStone/DestinationLabel`).
+  - The hub entrance stones have no stone labels (the plaza signposts are separate signage and were not changed).
+- **Changes:**
+  - Font size x1.3: 3 -> 3.9, 3.2 -> 4.16, 2.95 -> 3.84.
+  - Colour near-black ink (0.08, 0.065, 0.05). Previously pale blue on Ruin II/III, dark brown elsewhere.
+  - New material preset `Assets/Font/Vanilla Caramel SDF - Label Outline.mat`: a copy of the font material with a thin cream outline (width 0.12, alpha 0.85), so dark text stays readable against dark ruins.
+    - It is applied to all five, because the billboards are seen against mixed backgrounds. To remove it, reassign `Vanilla Caramel SDF Material`.
+  - The farm label rect is widened from 4.55 x 0.53 to 6 x 1 like the others.
+  - The longest possible text ("Collect the Magic Fragment", 5.27 m) fits the 6 m rect.
+- **Unchanged:** font, Bold style, wording, positions, billboarding and interactions.
+
+**2. Mouse click advances story reading** (`StoryTypewriter.ConsumeAdvance`)
+- **Where:** the storybook narration and all narrative dialogue (both use `StoryTypewriter.Present`) accept Space or a left mouse click.
+  - A click while text is typing reveals the whole passage.
+  - A click once it is complete advances.
+- **Safeguards:**
+  - The press is consumed once per frame, shared with Space, so one input never both reveals and advances, or advances twice. The existing one-frame gaps after each passage and after a reveal are kept.
+  - The cinematic skip was Space-only here; **section 80 extends it to a click** through the same shared consumption.
+  - **Click-through:** story events never run during modal UI, and `CursorManager` ignores clicks while the story holds the UI lock. A UGUI button needs both press and release on itself, so the release of a reading click cannot activate a button that appears afterwards. The ending choice buttons additionally arm only after 0.6 s.
+- **Prompts:** "Press [Space] or click to reveal text" / "Press [Space] or click to continue".
+  - The constants changed and the serialized placeholder text in the scene was synced.
+  - The existing prompt rects are unchanged; the longest prompt is 257 units against a box of at least about 308 at 1024x768.
+
+**3. Ruin II Continue button guidance** (`Ruin02PracticePanel.Present` -> new `FypUiGlowPulse`)
+- **When it plays:** only when Continue first becomes available, after the correct first answer starts the Continue-paced descent. It does not replay on later Continue steps.
+- **The pulse:**
+  - Two gentle pulses, 0.8 s each (sin^2 ease, peak alpha 0.32), of a warm-white copy of the button's own sprite.
+  - It sits above the button image and below its label, with `raycastTarget` off.
+  - The button image is already white-tinted, so tinting the image itself toward white could not brighten it.
+  - It ends transparent, including when the button or panel is hidden mid-pulse.
+- **Untouched:** no scale or position change, and the button's colours, interactable state, activation conditions and `ContinueCallDown` behaviour are unchanged.
+- `FypUiPulse` (the guide brightness pulse) has since been removed; see section 79. `FypUiGlowPulse` (this Continue glow) is separate and stays.
+
+**4. Recorded suggestion only: voice-based guidance.** Playtesters suggested spoken narration or guidance. This is logged as a possible future improvement; no voice narration or new audio assets were added.
+
+**Not touched:** navigation (handled separately), the Magic Tutor, learning content, gameplay, progression, the AI backend and audio.
+
+**Verification:**
+- Compile and Console: clean.
+- **Story input (Play Mode, Input System mouse events):**
+  - With a passage fully shown, one click turned exactly one storybook page.
+  - With typing slowed (Play-only) to 46/138 characters visible, one click revealed the full passage, switched the prompt to "continue" and stayed on the same page.
+- **Continue glow (Play Mode, button temporarily activated):**
+  - `PulseGlow` was created under the button (before the label, no raycast), reached alpha 0.30 mid-pulse and returned to 0 after the two pulses.
+  - Button colour, interactable state and scale were unchanged.
+  - Restarting the pulse and then hiding the button left alpha at 0.
+- **Labels:** preferred sizes measured in the editor. The scene diff is limited to the five labels and the two prompt texts.
+- **After Play:** scene not dirty; ProjectSettings unchanged.
+- **Not run (owner visual check):**
+  - The look of the labels and outline in Game view.
+  - The Continue pulse in a real Seal the Magic answer flow.
+  - Dialogue click-to-advance during an in-world story event.
+  - 1024x768 and widescreen screenshots.
+
+## 79. Guided simulations: persistent focus frames (gold at first; coffee-brown and behind the element since section 80) replace the brightness pulse (13 Dec 2026), implemented, not committed
+
+**Owner feedback:** the 0.6 s brightness pulse was easy to miss while reading the code. It is replaced by a persistent highlight that stays until the step changes.
+
+**Focus rule:** the frame comes only from the current step, with no change tracking or animation, so Previous, Next, Replay and reopening always restore it. Steps with no visual action (call, check, base case, plain return) show no frame.
+- **Bridge** (`BridgeDiagramView.focusFrames`): the stone `placeStone(n)` places, only on Action steps (checkpoints 3, 7, 11 -> stones 1, 2, 3).
+  - Status on those steps: "placeStone(3) placed stone 1 | Placed 1 / 3". Other status lines are unchanged.
+- **Staff** (`Ruin02StaffDiagramView.focusFrames`): the staff row `absorbMagic(n)` restores (checkpoints 17, 20, 23, 26 -> Air, Earth, Fire, Ice).
+  - Status on those steps: "absorbMagic(1) restored the Air staff | 1 / 4".
+- **Harvest:** the existing `focusFrames` (the reference design) are unchanged: Check, pick and return of plot k.
+  - The status now names the action on the first line ("Checking Plot 2: empty, skipped", "pickPlant(3): plant picked on Plot 3", "gather(1) finished with Plot 1"), with the counts on the second line.
+  - Two lines measure 71 px in the 98 px status box.
+- **Magic Leap** (`Ruin01JumpGuidedSimulation.previewFocus`): during the return-phase animation (checkpoint 7 of 8), the frame sits on the landing of the leap being made.
+  - After the animation, it stays on landing 3 until the player moves to another step.
+  - Every other checkpoint shows none, and `Refresh` clears it, including Previous mid-animation.
+
+**Frames** (scene `CozyWoodland_Production.unity`, created with Undo; ten inactive GameObjects named `Focus`, wired to the new fields):
+- Same `UI_GoldFrame` sprite as the Harvest frames (Sliced, white, `raycastTarget` off).
+- **Stones:** child of `Stone_k`, 7 px margin, PPU multiplier 3. There is about 25 px between stones, so frames do not overlap neighbours.
+- **Staff rows:** first child of `Staff_k`, behind the indicator and name, margins 6/2 px, PPU multiplier 2.
+- **Example landings:** child of `ExampleLanding_k`, 152 x 40, PPU multiplier 3.
+- Element sizes, positions and state colours are unchanged; the frames sit outside each element's outline.
+
+**Removed:** `Development/UI/FypUiPulse.cs` (+ .meta), along with its calls and change-tracking fields in the four guides.
+
+**Kept:** the bottom observation note (section 76), read-only progress bars and the answer shuffle (77), and the Continue glow `FypUiGlowPulse` (78).
+
+**Verification:**
+- Compile and Console: clean.
+- **Play Mode state check through the real simulations:**
+  - Bridge and Staff: every checkpoint was stepped with Next, then back with Previous, then Replay. Frames appeared only at the listed checkpoints on the right element, in both directions, and Replay cleared them.
+  - Harvest: frames and status at checkpoints 18-20, 22-23, 25-27 and 29-31.
+  - Jump: checkpoints 1-6 and 8 showed none. During the unwind, the frame was on landing 2 while "Example leap 2" was shown, then on landing 3 after it finished. Previous mid-animation cleared it.
+- **After Play:** scene not dirty; ProjectSettings unchanged.
+- **Not run:** a visual look at the frames in Game view (owner), and 1024x768 and widescreen screenshots.
+
+## 80. Focus frames behind content in coffee-brown (restyled in section 81); click to skip the opening cinematic (13 Dec 2026), implemented, not committed
+
+**1. Focus frames are a background layer** (scene, Undo):
+- **Cause:** the `UI_GoldFrame` sprite has a transparent centre. The section 79 frames, and the original Harvest frames, were drawn *on top of* their element, and the ring's inner edge overlapped edges and text. On Staff rows, the row-wide frame reached into the name text.
+- **The fix:** each of the 14 `Focus` frames is now a sibling placed *just before* its element, so the element covers the inner part of the ring and only the margin outside it shows. Text, numbers and the plant icon are always drawn over it. The fields wiring and focus logic are unchanged.
+- **Frames per guide:**
+
+| Guide | Frame around | Margin | Notes |
+|---|---|---|---|
+| Bridge | `Stone_k` | 9 px | Shown only on placed stones (pose 0, no rotation), so it matches the stone. |
+| Staff | the colour indicator `Staff_k/Status` (not the whole row) | 9 px | First child of the row, behind the indicator. It ends 26 px before the name text. |
+| Magic Leap | `ExampleLanding_k` | 10 x 14 px | Behind the landing and its leap label. |
+| Harvest | `Plot_k` card | 11 x 14 px | Moved out from inside the card (it was above the soil and plant), so the card and its label/plant sit on top. |
+
+  - Ring thickness: PPU multiplier 3 (about 11 px; Harvest 2, about 16 px).
+- `fillCenter` is off and `raycastTarget` off on all frames.
+
+**2. Colour:** all 14 frames are tinted `(0.42, 0.28, 0.20)`.
+- With the gold sprite's average colour (0.96, 0.86, 0.60), the result is a deep coffee-brown, about (0.40, 0.24, 0.12): high contrast on parchment, still warm.
+- **Unchanged:** the state colours (teal stones, staff colours, GoldGlow reached landings and active stack frame) and the active-code-line highlight. They are content or state coding, not the "changed item" frame.
+
+**3. Click to skip the environment cinematic:**
+- **Which cinematic:** the only skippable cinematic is the opening environment flythrough (`StoryDirector.SkipPressed`, prompt from `StoryCamera`).
+- **The change:**
+  - It now uses `StoryTypewriter.ConsumeAdvance` (Space or left click) instead of `ConsumeSpace`.
+  - The consumption is shared once per frame with narration, and the 0.4 s arm delay is kept, so the click that finishes the storybook cannot also skip the cinematic.
+  - The prompt reads "Press [Space] or click to skip" (code plus the serialized scene text; 212 of 394 units wide).
+  - `ConsumeSpace` stays for compatibility but is now unused.
+- **Not changed:** narration itself is never skippable. Restoration, finale, Ruin III guidance and other story camera shots were never skippable and remain so.
+
+**Verification:**
+- Compile and Console: clean.
+- **Play Mode check:**
+  - Clicked through the opening storybook, then clicked during the flythrough: `SkipRequested` became true, the prompt hid and control returned behind the player.
+  - Bridge guide at checkpoint 3: the frame was on behind stone 1 (sibling 4 before the stone at 5) in the new colour, with status "placeStone(3) placed stone 1 | Placed 1 / 3". Next cleared it.
+- **After Play:** the editor reported the scene dirty, but a save-as-copy was byte-identical to the saved scene. It was a false flag: re-saved with no content change, then the copy was deleted. ProjectSettings unchanged.
+- **Not run:** a visual look (owner), and 1024x768 and widescreen screenshots.
+
+## 81. Guided-simulation focus highlight: amber fill and dark-brown border; Bridge returning colour (13 Dec 2026), implemented, not committed
+
+**Owner direction:** keep a *filled* highlight, but in a more visible soft warm colour, with a clear dark-brown rounded border where emphasis is needed. Everything sits behind text and content. Layout and behaviour are unchanged; this is visual only.
+
+**The highlight** (the same 14 `Focus` objects as sections 79-80; scene, Undo; when they show is unchanged):
+- **Fill:** `Focus` is now the fill image.
+  - Sprite: `UI_ButtonPaper`, a rounded filled paper card (Sliced, PPU multiplier 2).
+  - Tint `(1.0, 0.84, 0.65)` gives a soft amber of about (0.95, 0.74, 0.45), clearly stronger than the old pale gold but not saturated.
+- **Border:** new child `Focus/Border`.
+  - Sprite: `UI_GoldFrame` (Sliced, `fillCenter` off).
+  - Tint `(0.34, 0.23, 0.18)` gives a dark brown of about (0.33, 0.20, 0.11).
+  - PPU multiplier 3; 2.5 on the larger Harvest cards.
+- **Layering:** both are siblings placed before their element, so the element, its labels and its state colours always draw on top. `raycastTarget` is off.
+- **Staff:** a filled row highlight across the whole `Staff_k` row (8/4 px margin), behind the colour swatch and the name. Rows keep an 8 px gap, so highlights never touch.
+- **Bridge, Harvest and Magic Leap:** the fill shows as an amber band with the brown border just outside the stone, plot card or landing. The element covers the rest.
+
+**Bridge returning colour:** `BridgeDiagramView.returnColor` changes from GoldGlow (1, 0.84, 0.42), faint on parchment, to amber (0.90, 0.55, 0.18), in both the scene value and the code default. The legend line reads "Amber: returning".
+
+**Unchanged:** call-stack row colours, the active-code-line colour, staff colours and Magic Leap landing state colours.
+
+**Verification:**
+- Compile and Console: clean.
+- **Play Mode screenshots (1920x1080):**
+  - Staff checkpoint 20: Earth row in amber fill with a brown border, swatch and "Earth (2)" fully readable.
+  - Bridge checkpoint 7: stone n=2 with amber band and brown border, label readable.
+  - Bridge checkpoint 18: returning stone in the new amber, clearly distinct from teal.
+- **After Play:** the editor again flagged the scene dirty. A save-as-copy was byte-identical to the saved file, so it was re-saved with no change. ProjectSettings unchanged. The temporary screenshots were deleted.
+- **Not run:** Harvest and Magic Leap screenshots, and 1024x768.
+
+## 82. Hub objective trail: shortest walkable route (Hub-only NavMesh) with warm-gold ground motes (13 Dec 2026), implemented, not committed
+
+**Owner direction:** an optional wayfinding aid in the Main Hub.
+- It shows one clean trail of small warm-gold ground motes from the player's feet to the current objective along the **shortest walkable route**.
+- The route is direct where nothing is in the way. It detours only around obstacles, steep ground, water and other inaccessible areas, and it does not follow the decorative footpaths.
+- It follows the objective HUD visibility rules and never offers a locked destination; Ruin III stays optional.
+- No change to terrain, paths, environment placement, gameplay, progression, UI, audio or the AI backend.
+- The design allows more regions later without changing the core logic.
+
+**History:** a first version used an authored waypoint network along the footpaths. On review the owner asked for shortest-path routing from the player's actual position. A waypoint network cannot give that reliably: it only routes along authored links, so open ground would need a dense hand-made grid. It was replaced the same day by a Hub-only NavMesh, which the owner had approved as an option. The waypoint code (`TrailRouteNetwork`) and its `HubRoute` nodes were removed.
+
+**Code (`Assets/Development/Wayfinding/`, namespace `Fyp.Development.Wayfinding`):**
+- The folder is not called `Navigation` because a namespace `Fyp.Development.Navigation` would collide with `RecursionPanelView`'s use of UGUI `Navigation`.
+- **`TrailNavRegion.cs`** describes one region:
+  - `regionId`, a pre-built `NavMeshData` asset, and destinations (`id`, ground `point` within interaction range, `arriveRadius`, optional `gate`).
+  - It loads the NavMesh only while enabled (`NavMesh.AddNavMeshData`) and uses it for trail queries only. No agent moves anything, and nothing else in the game uses NavMesh.
+  - `TryPath` returns false when the destination is locked (`ITrailGate`), already reached, or not reachable from where the player stands (`SamplePosition` 2.5 m, `CalculatePath` must be `PathComplete`).
+  - Otherwise it returns the path corners, with the start at the player's feet.
+- **`ObjectiveTrail.cs`** is the renderer. It reads `StoryDirector` only.
+  - **Recalculation:** only after the player has moved 0.75 m, left the route by more than 1.5 m, or the destination changed; never more often than every 0.5 s. Standing still costs nothing.
+  - **Every frame**, the player's position is projected onto the route, so the start stays attached to the player.
+  - **Lead dot:** 0.75 m ahead of the feet along the route.
+  - **Other dots:** every 1.75 m, anchored at fixed distances from the destination, so they keep their world positions as the player walks and across recalculations. Ground-snapped by raycast; shown up to 22 m ahead with soft ends.
+  - A gentle brightness wave flows towards the destination.
+  - One `ParticleSystem` (`SetParticles`, emission off, 48 maximum). It reuses the Ruin III gate mote material `Hovl Studio/HSFiles/Materials/Point11bcg.mat`, colour (1, 0.74, 0.26), size 0.34 m. Fades over about 0.4 s.
+- **`ITrailGate`:** `Ruin03TravelStone` implements it (`TrailGateOpen => !requireMainStory || Unlocked || main story completed`). This is read-only; the stone's behaviour is unchanged.
+- **`StoryDirector`** gains three read-only presentation properties, set next to the objective HUD:
+  - `TrailVisible`: exactly the HUD rule (opening done, not busy, `SafeToShowHud`), so the trail is hidden during dialogue, cinematics, challenges, simulations and modal UI.
+  - `TrailRegion`.
+  - `TrailDestination`: Hub only. FindSanctuary / ReturnSanctuary / RestorePortal map to `Portal`; TravelSkyward to `Ruin1`; TravelTidewell to `Ruin2`; ReturnTree / ReceiveBlessing to `AncientTree`; VisitRuin3 to `Ruin3`. Everything else (Explore, in-ruin objectives) maps to none.
+- **Editor installer:** `Wayfinding/Editor/HubTrailInstaller.cs`, menu "Tools/FYP/Wayfinding/Install Hub Objective Trail". It is idempotent and uses Undo; it does not save the scene. Re-run it after changing hub colliders.
+  - Builds the NavMesh from the existing non-trigger colliders inside the Hub bounds only (150 x 40 x 150 m around the origin; no other region is built), excluding the player.
+  - Adds the hub heightfield `P4_COL_Terrain_Walkable_Heightfield` explicitly: it is a bare `TerrainCollider` without a `Terrain` component, which the collector skips.
+  - Agent settings follow the player's CharacterController: radius 0.4 (0.3 plus margin), height 1.9, slope 45, step 0.35, voxel 0.15.
+  - These are applied to a copy of agent type 0; project navigation settings are unchanged.
+  - Saves `Wayfinding/HubTrailNavMesh.asset` (about 450 KB; build about 70 ms in the Editor).
+  - The water blockers, pond edges and boundary walls already in the scene keep the route on dry land.
+  - Built in the Editor rather than at runtime, because a runtime build needs readable meshes in a player build.
+
+**Scene (`Production_Gameplay/Hub_ObjectiveTrail`, with child `HubNav` and five `Dest_*` points):**
+
+| Destination | Point | Arrive radius |
+|---|---|---|
+| Portal | (0, -7.5) | 4 |
+| Ruin1 | (2.6, -51) | 2.5 |
+| Ruin2 | (-42.5, -25.2) | 2.5 |
+| Ruin3 | (45.3, 5.8), linked to the stone gate | 2.5 |
+| AncientTree | (29, -30) | 4 |
+
+Each point is within its target's interaction range (checked earlier: 2.8-4.6 m).
+- **Adding a region:** add another `TrailNavRegion` with its own bounds, asset and destinations (same installer pattern), list it in `ObjectiveTrail.regions`, and map that region's objectives in `StoryDirector.ComputeTrailDestination`.
+
+**Verification:**
+- Compile and Console: clean.
+- **Paths (`TryPath`, Play Mode):** every destination is reachable from spawn, the north-east bank and the south-west forest.
+
+| Case | Result |
+|---|---|
+| Spawn to Portal / Ruin1 / Ruin2 / AncientTree | 69 / 114 / 107 / 97 m; the waypoint routes were 69 / 131 / 116 / 111 m |
+| Open lawn (25, -15) to the tree | 2 corners, 16 m vs 15.5 m straight |
+| North bank (25, 45) to the Portal | detours over the bridge |
+| All 15 test paths | cross the river only on the bridge deck |
+| Ruin III | no route while sealed; 46 m from the dais with the gate opened temporarily (Play Mode only); none again when resealed |
+| Next to Ruin1 or the Portal | none (arrival) |
+| Outside the Hub | none |
+
+- **Live trail:**
+  - Hidden throughout the opening storybook.
+  - Afterwards: 12-13 dots, with the lead dot 0.68-0.72 m from the feet.
+  - After the player moved about 4 m, 9 of 12 dots kept identical world positions; the other 3 were newly revealed at the far end. No sliding or jumps.
+  - Game-view capture: dots from the player's feet straight across the lawn and up the dais to the sanctuary.
+- **Top-down screenshot** (owner copy in the session scratchpad): the walkable area is shaded and paths are drawn from three start points to all five destinations. Routes are straight across open ground and bend only around the pond, river (bridge) and Ruin III walls.
+- **After Play:** scene byte-identical to the installed version. ProjectSettings and Packages unchanged.
+- **Not run:**
+  - A full walk to each destination.
+  - The live trail while a book, simulation or panel is open (covered by the same HUD rule).
+  - The VisitRuin3 state with the stone unlocked in a real playthrough.
+  - A standalone build (the asset is loaded with `AddNavMeshData`; no runtime building).
+  - 1024x768.
+- **Owner review pending:** mote size, brightness and spacing in daylight.
+
+## 83. Feature freeze: internal playtest refinements and objective navigation (13 Dec 2026), approved, committed
+
+**Owner decision:** the owner manually reviewed and approved the internal playtest refinements (sections 76-81) and the Hub objective trail (section 82). The project is feature-frozen at this checkpoint. No new functionality is added without an explicit owner request.
+
+**Checkpoint commit** "Complete internal playtest refinements and objective navigation" on `fyp2-claude-development` (pushed). It contains:
+- **Gameplay and learning refinements:**
+  - Ruin I answer shuffle and read-only checkpoint sliders.
+  - Simulation status text and permanent observation notes (`FypObserveNote`).
+  - Persistent focus highlights in Bridge, Staff, Harvest and Magic Leap (amber fill plus dark-brown border); Bridge returning colour.
+  - Ruin II Continue glow (`FypUiGlowPulse`).
+  - Ruin III one-time camera guidance to the Guardian's Trial.
+- **Story input:** Space or left click reveals and continues narration and skips the opening cinematic, with updated prompts.
+- **Travel-stone labels:** larger, near-black, with the cream outline material `Font/Vanilla Caramel SDF - Label Outline.mat`.
+- **Objective navigation:** `Assets/Development/Wayfinding/` (TrailNavRegion, ObjectiveTrail, Editor installer, `HubTrailNavMesh.asset`) plus the `Hub_ObjectiveTrail` scene object.
+- **Documentation:** `FYP_HANDOVER.md` sections 76-83 and `CLAUDE.md`.
+
+**Pre-commit checks:**
+- Play Mode stopped.
+- Console: no compile errors.
+- No missing script references in the production scene.
+- Scene saved and clean.
+- ProjectSettings and Packages unchanged.
+- Diff reviewed; no credentials, participant codes or secrets.
+
+**Deliberately left uncommitted:**
+- `Reports/Questionnaire/`: questionnaire screenshots, not part of the build.
+- A pre-existing, unexplained change to `Assets/Bamao/.../icon_cursor left.png.meta` (texture type Sprite to Cursor). It is not part of the approved work.
+
+**Remaining:**
+- Standalone build and full playtest (see "Remaining release tests").
+- The unrun checks listed in sections 76-82.
+- Participant evaluation.

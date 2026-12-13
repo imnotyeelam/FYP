@@ -10,7 +10,7 @@ namespace Fyp.Development.Recursion
     {
         public Image[] plots;         // soil card per plot (index 0 = Plot 1)
         public Image[] plants;        // plant icon per plot (may be null for an empty plot)
-        public Image[] focusFrames;   // gold frame shown on the plot being checked
+        public Image[] focusFrames;   // focus highlight (soft amber fill + dark brown border, behind the plot card) on the plot being checked
         public TMP_Text[] plotLabels; // "Plot k" captions
         public TMP_Text status;
 
@@ -36,7 +36,15 @@ namespace Fyp.Development.Recursion
                     plotLabels[i].text = $"Plot {i + 1}" + (!hasPlant ? "\n<size=80%>empty</size>" : isPicked ? "\n<size=80%>picked</size>" : "");
             }
             if (status != null)
-                status.text = $"Checked <b>{checkedCount} / 4</b>  |  Picked <b>{pickedCount} / 3</b>  |  Learning only";
+            {
+                // Playtest guidance: name the action at the gold-framed plot, then the running counts.
+                var phase = lesson.Trace.Steps[index].Phase;
+                string action = focus < 1 ? "" :
+                    phase == RecursionPhase.Action ? $"pickPlant({focus}): plant picked on Plot {focus}\n" :
+                    phase == RecursionPhase.Check ? (RecursiveGatherGuideLesson.Plants[focus - 1] ? $"Checking Plot {focus}: plant found\n" : $"Checking Plot {focus}: empty, skipped\n") :
+                    phase == RecursionPhase.Return ? $"gather({focus}) finished with Plot {focus}\n" : "";
+                status.text = action + $"Checked <b>{checkedCount} / 4</b>  |  Picked <b>{pickedCount} / 3</b>  |  Learning only";
+            }
         }
     }
 }

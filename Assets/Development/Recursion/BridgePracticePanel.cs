@@ -60,7 +60,7 @@ namespace Fyp.Development.Recursion
                     answers[i].onClick.RemoveAllListeners();
                     if(q!=null && i<q.Answers.Count)
                     {
-                        string questionId=q.Id,answerId=q.Answers[i].Id;
+                        string questionId=q.Id,answerId=Shown(q,i).Id;
                         answers[i].onClick.AddListener(()=>controller.SelectAnswer(questionId,answerId));
                     }
                 }
@@ -69,12 +69,27 @@ namespace Fyp.Development.Recursion
             {
                 bool visible=q!=null && !controller.IsComplete && i<q.Answers.Count;
                 answers[i].gameObject.SetActive(visible);if(!visible)continue;
-                answerLabels[i].text=q.Answers[i].Text;answers[i].interactable=controller.CanSubmit;
-                bool selected=controller.SelectedAnswerId==q.Answers[i].Id;
+                answerLabels[i].text=Shown(q,i).Text;answers[i].interactable=controller.CanSubmit;
+                bool selected=controller.SelectedAnswerId==Shown(q,i).Id;
                 ((UnityEngine.UI.Image)answers[i].targetGraphic).color=details.useFypTheme?(selected?Fyp.Development.UI.FypUiTheme.GoldGlow:Color.white):selected?new Color(.2f,.5f,.57f):new Color(.14f,.23f,.31f);
             }
             submit.interactable=controller.CanSubmit && !string.IsNullOrEmpty(controller.SelectedAnswerId);
             submit.gameObject.SetActive(!controller.IsComplete);
+        }
+        // Playtest fix: answer options are shuffled per question (Fisher-Yates) once per adventure. The order is kept
+        // in this scene instance, so retries and reopening reuse it; Replay / Main Menu reload the scene for a new order.
+        // Buttons submit the answer's Id, never the displayed index, so validation, feedback and AI are unaffected.
+        readonly System.Collections.Generic.Dictionary<string,int[]> answerOrder=new System.Collections.Generic.Dictionary<string,int[]>();
+        PracticeAnswer Shown(PracticeDecision q,int slot)
+        {
+            if(!answerOrder.TryGetValue(q.Id,out var order) || order.Length!=q.Answers.Count)
+            {
+                order=new int[q.Answers.Count];
+                for(int k=0;k<order.Length;k++)order[k]=k;
+                for(int k=order.Length-1;k>0;k--){int j=UnityEngine.Random.Range(0,k+1);int t=order[k];order[k]=order[j];order[j]=t;}
+                answerOrder[q.Id]=order;
+            }
+            return q.Answers[order[slot]];
         }
         void OnDestroy()
         {
