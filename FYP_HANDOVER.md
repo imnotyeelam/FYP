@@ -3399,3 +3399,20 @@ Each point is within its target's interaction range (checked earlier: 2.8-4.6 m)
 - Standalone build and full playtest (see "Remaining release tests").
 - The unrun checks listed in sections 76-82.
 - Participant evaluation.
+
+## 84. Ruin III crystal simulation camera pulled back (13 Dec 2026), implemented, not committed
+
+**Owner direction:** in the crystal-awakening simulation, the left Call Stack panel partly covered the leftmost crystal. Move the simulation camera slightly further back so all five crystals are fully visible throughout. Keep the camera angle, focal point and FOV. Preserve the UI layout, panel sizes and fonts. Do not change the normal player camera or other cinematics.
+
+**Change (scene only; no code or gameplay logic):**
+- The `Region_Ruin03/Markers_GameplayMigration/R3_MK_SimulationCamera` marker was moved 1.8 m back along its own view axis:
+  - from (0, 5.2, -1510.5) to (0, 5.553, -1512.265);
+  - distance to the crystal-ring centre along the axis: 14.93 m to 16.73 m, about 12% further.
+- Rotation (11.31 degrees pitch) is unchanged, so the view axis and focal point are unchanged. FOV stays 60 (the simulation keeps the player camera's FOV).
+- Only `Ruin03CrystalSimulation` reads this marker (blend in at the start, `DeveloperSeek`). The player camera, the Library Restoration cinematic and other cinematics are untouched.
+
+**Verification:**
+- One Play Mode capture at 1920x1080. The simulation ran from a locally validated correct spell (`Ruin03SpellLanguage.Validate`, no AI request) and was paused just after the base case, where the call stack is deepest (6 frames).
+- All five crystals are fully visible. The nearest left crystal clears the Call Stack panel's right edge by about 120 px, and the right crystals clear the Crystals Awakened panel.
+- After Play: scene byte-identical to the saved version; the only scene diff is the marker's `m_LocalPosition`.
+- **Not run:** 1024x768 and other aspect ratios (narrower screens bring the panels closer to the crystals).
