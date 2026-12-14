@@ -323470,7 +323470,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "scroll for helper functions \u25BE"
+  m_text: scroll for helper functions
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 082dff01d7492d641b18b5c152ed52f1, type: 2}
   m_sharedMaterial: {fileID: -5590457203721489332, guid: 082dff01d7492d641b18b5c152ed52f1, type: 2}
@@ -366822,7 +366822,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 835185661}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 67df8c71d8217d144a27c2c47cd962fb, type: 3}
   m_Name: 
@@ -939759,7 +939759,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.75, y: 0.38}
   m_AnchorMax: {x: 0.97, y: 0.72}
-  m_AnchoredPosition: {x: -0.000030517578, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 22.00003, y: 28}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2146785611

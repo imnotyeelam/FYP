@@ -3416,3 +3416,155 @@ Each point is within its target's interaction range (checked earlier: 2.8-4.6 m)
 - All five crystals are fully visible. The nearest left crystal clears the Call Stack panel's right edge by about 120 px, and the right crystals clear the Crystals Awakened panel.
 - After Play: scene byte-identical to the saved version; the only scene diff is the marker's `m_LocalPosition`.
 - **Not run:** 1024x768 and other aspect ratios (narrower screens bring the panels closer to the crystals).
+
+## 85. Final evaluation release readiness, version 1.3.0 (14 Dec 2026), configured; built in section 86, not committed
+
+**Owner direction:** internal testing with five participants is complete and the approved refinements are done. The AI backend is deployed and manually verified, including the per-challenge feedback length (backend `b291e8d`). Prepare the final evaluation release. No new features, and no change to gameplay, UI, learning content, audio or backend logic. Do not build, commit or push yet.
+
+**Change:** Player Settings version `1.2.1` -> **`1.3.0`**, set through `PlayerSettings.bundleVersion` with Play Mode stopped (the Editor was already out of Play Mode). It is the only project change: the diff is one line in `ProjectSettings/ProjectSettings.asset`.
+
+**Readiness checks (read-only):**
+- **Build scenes:** 0 `MainMenu`, 1 `CozyWoodland_Production` (both enabled). `SampleScene`, `Level1` and `MagicWorld_Development` are listed but disabled.
+- **Build settings:** target StandaloneWindows64, Development Build off. Standalone scripting defines: only `UNITY_POST_PROCESSING_STACK_V2`. Product The Broken Portal, company `imnotyeelam`.
+- **Cloud AI backend:** `AIBackendConfig.Mode` is compiled to `Cloud` in player builds (`#if !UNITY_EDITOR`), giving `https://broken-portal-ai-backend.onrender.com` over HTTPS with default certificate validation. Every runtime request goes through `AIBackendConfig`:
+  - `/feedback` in `AIBackendRequests`;
+  - `/health` in `AIBackendStatus` and `ParticipantAccessPanel`;
+  - `/auth/check` in `AIParticipantAccess`.
+- **Legacy URL fields:** the scene's `AIFeedbackManager.backendURL` (`http://127.0.0.1:8000/feedback`) is a legacy serialized value and is not used for requests. The Editor's Local/Cloud choice lives in EditorPrefs only.
+- **Participant access:** a code is always required in player builds (`RequiresParticipantCode` is true in Cloud mode). The code is held in memory only and never logged. The Editor development code (SessionState) is compiled out. No code-shaped literals in scripts, scenes, assets or ProjectSettings. No API keys, database URLs or `OPENAI_API_KEY` references in runtime assets.
+- **Development tools:**
+  - `RuinDeveloperPanel` is in the production scene, but its Tab toggle, actions and panel are `#if UNITY_EDITOR` and `CanOpen` requires `Application.isEditor`. In a player the panel is hidden on start.
+  - The jump prerequisite override and reset, `Ruin03CrystalSimulation.DeveloperFastForward/DeveloperSeek` and `Ruin03LibraryRestoration.DeveloperPreview` are Editor-compiled only. `Ruin03SpellConsole.DeveloperOpen` requires `Application.isEditor`.
+  - No runtime function-key or backquote shortcuts.
+- **Hub NavMesh:** `Assets/Development/Wayfinding/HubTrailNavMesh.asset` (about 450 KB) is tracked and referenced by `TrailNavRegion` in the production scene. It is loaded with `AddNavMeshData`, with no runtime baking.
+- **Asset references:** every asset GUID referenced by MainMenu (22), CozyWoodland_Production (599), `Resources/FypAudioLibrary.asset` (31), ProjectSettings and GraphicsSettings resolves to an existing asset. No untracked files under `Assets/`. The music, the audio library and the Wayfinding files are tracked.
+- **Cursor:**
+  - Player Settings default cursor: Bamao `icon_cursor left.png`, hotspot (0, 0). The committed importer (section 74) is a readable, uncompressed RGBA32 Sprite, and Standalone has no override.
+  - The long-standing uncommitted `.meta` change only switches `textureType` 8 (Sprite) -> 7 (Cursor). It is **not required for the build**: the committed settings already avoid the "Invalid texture used for cursor" warning.
+  - The only other reference is the vendor demo `BamaoScene` (not in the build), which uses it as a Sprite. Recommendation: leave the change uncommitted, or revert it, before building, so the build matches the committed import.
+- **Console:** no errors. One pre-existing cosmetic warning: the Ruin III console's `CodeScrollHint` text "scroll for helper functions \u25BE" uses a glyph missing from `Vanilla Caramel SDF`, so it renders as a box. It dates from `e197d09` and was left unchanged because the UI is frozen; fix only if the owner asks.
+
+**Not yet done:** the standalone build, a smoke test of the build (Main Menu, code entry against Render, one AI hint, Replay/Main Menu, full progression), the commit and push, and participant evaluation.
+
+## 86. Final evaluation release build v1.3.0 (14 Dec 2026), built; superseded by section 87 (rebuild needed), not committed
+
+**Owner direction:** revert the unrelated cursor `.meta` change, remove the unsupported arrow glyph from the "scroll for helper functions" hint, then make a fresh Windows 64-bit release build in `E:\FYP\Builds\TheBrokenPortal_v1.3.0\`. Do not overwrite earlier builds, and do not commit or push.
+
+**Pre-build changes:**
+- **Cursor:** `icon_cursor left.png.meta` reverted to the committed import (readable, uncompressed RGBA32 Sprite; see section 74). `git status` no longer lists it.
+- **Hint text:** `CodeScrollHint` in the Ruin III spell console changed from "scroll for helper functions \u25BE" to "scroll for helper functions". The change was made through Unity serialization with Undo, and the scene was saved.
+  - It is the only instance: no other scene, prefab or script contains the text or the glyph.
+  - Font assets, layout and gameplay are untouched.
+  - The scene diff is that line plus Unity normalising the guided-simulation `Focus` frame's `m_AnchoredPosition.x` from -0.00003 to 0 (not visible).
+  - The missing-glyph warning is gone from the Console.
+
+**Build:**
+- Built with `BuildPipeline.BuildPlayer` from the Editor (Play Mode stopped).
+- Scenes: `MainMenu`, `CozyWoodland_Production`. Target StandaloneWindows64, `BuildOptions.None` (Development Build off), version 1.3.0.
+- **Result: Success.** No build errors.
+- Warnings: only the vendor shader `GAP_SG/MasterScroll01_Unlit` ("pow(f, e) will not work for negative f", 7 passes), which is harmless.
+- Two URP `ScreenSpaceAmbientOcclusion` NullReferenceExceptions were logged by the Editor's own view rendering before the player build step. They are not part of the build and do not affect the player.
+- **Executable:** `E:\FYP\Builds\TheBrokenPortal_v1.3.0\The Broken Portal.exe`.
+- **Folder:** 285 MB in total. `The Broken Portal_Data` is 236 MB, with `level0`/`level1`, `sharedassets0/1`, `resources.assets`, `Managed` (including `Assembly-CSharp.dll` and `Unity.AI.Navigation.dll`), `Plugins` and `Resources`. Alongside it: `UnityPlayer.dll`, `UnityCrashHandler64.exe`, `MonoBleedingEdge`, `D3D12`.
+- **Distribution:** `The Broken Portal_BurstDebugInformation_DoNotShip` is debug data; leave it out of the zip given to participants.
+- **Other folders:** the earlier `Build/` folder and `Build.zip` were not touched. `Builds/` is already ignored by git (`/[Bb]uilds/`).
+
+**Build checks (read-only):**
+- `boot.config` has no player-connection or debugging entries.
+- `app.info` gives `imnotyeelam` / The Broken Portal.
+- `Assembly-CSharp.dll` contains the Cloud URL `broken-portal-ai-backend.onrender.com`.
+  - `127.0.0.1` appears only as the unused local constant, the legacy serialized default and a log message; player builds always resolve to Cloud.
+  - The Editor-only keys (`Fyp.AIBackend.DevParticipantCode`, `EditorCloudMode`) are absent, and so is `DeveloperFastForward`.
+  - `SetDeveloperPrerequisiteOverride` exists only as a method name; its body is compiled out.
+- `level1` contains the corrected hint text and no glyph.
+- Questionnaire folders: `Reports/Questionnaire/` (12 files) and `Reports/Questionnaire_Backup_20261213/` (12 files) are preserved and untracked.
+
+**Pending (owner):** a manual test of the standalone build: cursor, participant code against Render, AI feedback, Hub trail and navigation, and full progression including Replay/Main Menu. Then commit and push the version, hint and handover changes.
+
+## 87. Release blocker: legacy base-case trial made inaccessible (14 Dec 2026), approved; rebuilt in section 88 (not committed)
+
+**Owner report:** the obsolete "The Broken Portal" base-case panel could still be opened in the game. It shows "Repair the missing base case to restore the portal's magic.", `restoreMagic(3)`, a condition input ("e.g. n == 0") and Cast Spell. It must not be accessible in the evaluation version.
+
+**Cause:**
+- The only route to the panel was `Production_Gameplay/Hub_FinalPortal/FinalPortal_OptionalChallenge`: the amber rune monolith about 7 m beside the Final Portal, at (6.5, 0.78, -9.5).
+- It was added in section 45 as an optional trial. Its own enabled `PortalInteraction` (shared E, range 3, prompt "Optional Trial: Base Case Spell") is registered as `InteractionHintManager.interactionTargets[15]`.
+- Pressing E opened `Canvas/ChallengePanel`. That panel holds `BaseCaseChallenge`, uses `CodeValidator`, and sends wrong answers to the legacy `restoreMagic` AI prompt through `AIFeedbackManager`.
+- It granted nothing and was independent of the Final Portal gate.
+
+**Change (scene only, through Unity serialization with Undo, then saved):**
+- `FinalPortal_OptionalChallenge`'s `PortalInteraction` is **disabled** (`m_Enabled: 0`).
+  - `CanSharedInteract` requires `isActiveAndEnabled`, so the shared dispatcher never offers it.
+  - Its legacy `Update` E path does not run while the component is disabled.
+- **Kept, unchanged:**
+  - The monolith visual and collider (`TrialStone_Visual`): decoration only. Keeping it means the Hub NavMesh, which was baked with that collider, and the objective trail are unaffected.
+  - `Canvas/ChallengePanel` stays inactive and in place. It is still referenced as a modal panel by `InteractionHintManager.modalPanels[1]` and `BridgePracticeController.otherModalPanels[1]`, and as `portalChallengePanel` by the disabled `RuinRecursionVisualizer`.
+  - The `interactionTargets` entry stays (disabled targets are skipped).
+  - The panel's buttons and the second, already-disabled legacy `PortalInteraction` on `Hub_FinalPortal/BrokenPortal`.
+  - All shared scripts (`PortalInteraction`, `BaseCaseChallenge`, `CodeValidator`, `AIFeedbackManager`, `PortalRestorationController`). `AIFeedbackManager` stays because it supplies the scene's feedback timeout.
+- **No remaining opener:**
+  - Scene-wide, no enabled `PortalInteraction` remains (0).
+  - No button outside the panel targets the panel, `PortalInteraction` or `BaseCaseChallenge`.
+  - `PortalRestorationController` only ever hides the panel. `RuinRecursionVisualizer` only reads it.
+  - No script outside `PortalInteraction` activates it.
+- The Ancient Spellbook, Ruin I-III challenges, fragment collection, the Final Portal gate (`FinalPortalInteraction`, Ruin01 AND Ruin02) and the restoration sequence are untouched.
+
+**Targeted Play Mode check (Editor, production scene; test-only state was never saved):**
+- After the opening story and the Ancient Tree dialogue, the player was placed 1.5 m from the monolith. No E prompt appeared, `CanSharedInteract` was false, and a real E press and a direct `InteractFromShared()` call left `ChallengePanel` closed.
+- At the Final Portal with 0/2 fragments, the prompt was "Fragments Restored: 0 / 2 / Press [E] for requirements".
+- Ruin01 and Ruin02 were then collected through `FragmentProgressTracker.TryCollect` (Play Mode only), and the "Return to the Central Sanctuary" story event played.
+- The prompt changed to "Fragments Restored: 2 / 2 / Press [E] to Restore the Portal". E started the restoration sequence, and the arch swapped to the restored portal about 39 s later (`HasStartedRestoration` and `HasSwappedPortal` both true).
+- The legacy panel never opened at any stage. No Console errors.
+- **Afterwards:** Unity flagged the scene modified after Play, so it was reloaded from disk with nothing saved. The saved scene diff is only the three lines from sections 86 and 87: the hint text, `m_Enabled: 0`, and the Focus-frame float. ProjectSettings changes only the version.
+- **Not run:** the 0/2 requirement toast text was not captured by the check (the gate's code path is unchanged). Real Ruin I and II completion was not replayed; the fragments were injected for the gate check.
+
+**Build:** the v1.3.0 build from section 86 (`Builds/TheBrokenPortal_v1.3.0/`) predates this fix and still contains the accessible trial. Rebuild after owner approval. Do not overwrite earlier builds: either replace this folder deliberately or use a new folder name.
+
+## 88. Corrected final evaluation build v1.3.0 (14 Dec 2026), built; owner playtest passed and release approved (section 89)
+
+**Owner direction:** the legacy-trial fix (section 87) is approved. Delete only the outdated `E:\FYP\Builds\TheBrokenPortal_v1.3.0\` and rebuild the corrected Windows release into the same folder. No gameplay, UI or backend changes, and no lengthy automated playthroughs.
+
+**Steps:**
+- **Delete:** the path was confirmed (`realpath` = `/e/FYP/Builds/TheBrokenPortal_v1.3.0`, the only folder in `Builds/`) and only that folder was deleted. The earlier `Build/` folder (FYP1.0, FYP1.1, older The Broken Portal) and `Build.zip` are untouched.
+- **Pre-build guards:** Editor not in Play Mode, production scene saved (not dirty), the trial's `PortalInteraction` disabled, target folder absent, version `1.3.0`.
+- **Build:** `BuildPipeline.BuildPlayer`. Scenes `MainMenu`, `CozyWoodland_Production`; target StandaloneWindows64; `BuildOptions.None` (Development Build off).
+
+**Result: Succeeded.**
+- 0 errors and 9 warnings, in 25.6 s:
+  - 7 are the vendor shader `GAP_SG/MasterScroll01_Unlit` "pow(f, e)" warning (harmless);
+  - 2 are MCP-for-Unity WebSocket keep-alive notices from the Editor bridge, not part of the player.
+- **Executable:** `E:\FYP\Builds\TheBrokenPortal_v1.3.0\The Broken Portal.exe`.
+- **Folder:** 285 MB (build report total 297,734,825 bytes). It contains `The Broken Portal.exe`, `UnityPlayer.dll`, `UnityCrashHandler64.exe`, `MonoBleedingEdge`, `D3D12`, and `The Broken Portal_Data`.
+- **`The Broken Portal_Data` contents:** `level0`/`level1`, `sharedassets0/1`, `resources.assets`/`.resource`, `globalgamemanagers`, `Managed` (including `Assembly-CSharp.dll` and `Unity.AI.Navigation.dll`), `Plugins`, `Resources`, `boot.config`, `app.info`.
+- **Burst folder:** this incremental build produced no `_BurstDebugInformation_DoNotShip` folder. It is debug-only and not needed at runtime.
+
+**Checks (read-only):**
+- `boot.config` has no player-connection or debugging entries.
+- `app.info` gives `imnotyeelam` / The Broken Portal.
+- `Assembly-CSharp.dll` contains the Cloud backend `broken-portal-ai-backend.onrender.com`. The Editor-only access-code and backend-mode keys are absent, so participant authentication is enforced as in section 85.
+- `level1` has the corrected "scroll for helper functions" text and no unsupported glyph.
+- Built from the saved scene that contains the section 87 fix (trial `PortalInteraction` `m_Enabled: 0`).
+- The Editor is left with Development Build off, version 1.3.0 and the scene clean.
+
+**Not run (owner):** the manual standalone test: cursor, participant code against Render, AI feedback, navigation and full progression, and confirming the monolith shows no E prompt. Then commit and push: `ProjectSettings.asset` (version), `CozyWoodland_Production.unity` (hint text, trial disabled, Focus-frame float) and this handover.
+
+## 89. Evaluation release v1.3.0 approved and committed (14 Dec 2026)
+
+**Release approval:** the owner manually playtested the standalone build from section 88 (`Builds/TheBrokenPortal_v1.3.0/The Broken Portal.exe`) and **approved it for participant evaluation**.
+
+**Developer access-code quota:** a quota issue with the developer access code was resolved by the owner directly in Neon. No backend or Unity change was required.
+
+**Release commit:** "Release The Broken Portal v1.3.0 for participant evaluation", on `fyp2-claude-development`. It contains:
+- `ProjectSettings/ProjectSettings.asset`: version `1.2.1` -> `1.3.0` (section 85).
+- `Assets/Scenes/CozyWoodland_Production.unity`:
+  - the Ruin III `CodeScrollHint` text without the unsupported glyph (section 86);
+  - the legacy base-case trial's `PortalInteraction` disabled (section 87);
+  - Unity's normalisation of one Focus-frame float.
+- `FYP_HANDOVER.md` sections 85-89 and the `CLAUDE.md` checkpoint.
+
+**Excluded from Git:**
+- Generated builds (`/Builds/` and `/Build/` are ignored).
+- `Reports/Questionnaire/` and `Reports/Questionnaire_Backup_20261213/` (left untracked, as the owner asked).
+- Participant access codes, which stay in the private folder outside the repository.
+- Credentials: none in the commit.
+
+**State:** gameplay, UI, audio, navigation and backend are frozen at this release. The next phase is participant evaluation with build v1.3.0. Any change after this point needs an explicit owner request and a new build and version.
