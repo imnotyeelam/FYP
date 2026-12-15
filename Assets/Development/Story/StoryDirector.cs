@@ -38,6 +38,8 @@ namespace Fyp.Development.Story
         public StoryDialogueView dialogue;
         public StoryObjectiveHud hud;
         public StoryCamera storyCamera;
+        [Tooltip("One-time controls card, shown when the player first gains control after the opening (once per adventure).")]
+        public ControlsTutorialView controlsTutorial;
 
         [Header("Existing gameplay state (read only)")]
         public FragmentProgressTracker progress;
@@ -64,11 +66,19 @@ namespace Fyp.Development.Story
         bool busy, ruin1BookSeen, ruin2StudySeen, bridgeCrossed, harvestConsoleUsed, ruin3BookRead, ruin3TrialGuided;
         Region region = Region.Unknown;
         float regionSince;
+        Region quietRegion = Region.Unknown;   // emergency recovery visit: no arrival beat until the player leaves
         CharacterController playerController;
 
         public bool IsBusy => busy;
         public Region CurrentRegion => region;
         public bool HasPlayed(string id) => done.Contains(id);
+
+        /// <summary>Developer &amp; Recovery panel: the player is being moved into <paramref name="r"/> by emergency respawn,
+        /// not by travel their progress allows. Its arrival beat is skipped for this visit and NOT marked as played, so it
+        /// still plays on the first legitimate arrival. Cleared when the player leaves the region. Presentation only.</summary>
+        public void SuppressArrivalBeat(Region r) { quietRegion = r; }
+
+        StoryEvent Arrival(string id) => region == quietRegion ? null : Find(id);
         public string CurrentObjective { get; private set; }
 
         // ---- Navigation trail (presentation only; read by Wayfinding/ObjectiveTrail, never affects progression) ----
@@ -132,7 +142,8 @@ namespace Fyp.Development.Story
         bool Ruin3Busy => (ruin3Console != null && ruin3Console.IsOpen) || (ruin3Simulation != null && ruin3Simulation.IsPlaying) ||
                           (ruin3Restoration != null && ruin3Restoration.IsPlaying);
 
-        static Region RegionOf(Vector3 p)
+        /// <summary>Region of a world position (same thresholds the objective and trail use).</summary>
+        public static Region RegionOf(Vector3 p)
         {
             if (p.x < -750f) return Region.Ruin1;
             if (p.x > 750f) return p.z > 750f ? Region.Farm : Region.Ruin2;
@@ -164,11 +175,18 @@ namespace Fyp.Development.Story
         }
 
         /// <summary>True when no challenge, simulation, modal panel, teleport or other sequence is active.</summary>
-        bool SafeToPresent()
+        bool SafeToPresent() => NothingOwnsPlayer(true);
+
+        /// <summary>Read-only: true when no story event, Final Portal sequence, challenge/guide panel, cinematic or restoration
+        /// owns the player. The Developer &amp; Recovery panel uses it (with its own panel open) before relocating the player.</summary>
+        public bool NoSequenceOwnsPlayer => NothingOwnsPlayer(false);
+
+        bool NothingOwnsPlayer(bool forStoryEvent)
         {
-            if (busy || player == null || !CursorManager.allowCursorLock) return false;
+            if (busy || player == null) return false;
+            if (forStoryEvent && !CursorManager.allowCursorLock) return false;
             if (playerController != null && !playerController.enabled) return false;
-            if (Time.unscaledTime - regionSince < arrivalSettleSeconds) return false;
+            if (forStoryEvent && Time.unscaledTime - regionSince < arrivalSettleSeconds) return false;
             if (finalPortal != null && finalPortal.IsBusy) return false;
             if (interactionManager != null && interactionManager.modalPanels != null)
                 foreach (var panel in interactionManager.modalPanels) if (panel != null && panel.activeInHierarchy) return false;
@@ -285,7 +303,7 @@ namespace Fyp.Development.Story
         {
             if (player == null) return;
             var now = RegionOf(player.position);
-            if (now != region) { region = now; regionSince = Time.unscaledTime; }
+            if (now != region) { region = now; regionSince = Time.unscaledTime; if (now != quietRegion) quietRegion = Region.Unknown; }
 
             if (ruin1Book != null && (ruin1Book.IsBookOpen || ruin1Book.GuidedLessonCompleted)) ruin1BookSeen = true;
             if (bridge != null && (bridge.IsOpen || bridge.IsComplete)) ruin1BookSeen = true;
@@ -351,20 +369,20 @@ namespace Fyp.Development.Story
                 case Region.Ruin1:
                     if (done.Contains(StoryScript.B_Ruin1Arrival)) return null;
                     if (r1) { done.Add(StoryScript.B_Ruin1Arrival); return null; }
-                    return Find(StoryScript.B_Ruin1Arrival);
+                    return Arrival(StoryScript.B_Ruin1Arrival);
                 case Region.Ruin2:
                     if (done.Contains(StoryScript.D_Ruin2Arrival)) return null;
                     if (r2) { done.Add(StoryScript.D_Ruin2Arrival); return null; }
-                    return Find(StoryScript.D_Ruin2Arrival);
+                    return Arrival(StoryScript.D_Ruin2Arrival);
                 case Region.Farm:
                     if (done.Contains(StoryScript.E_FarmArrival)) return null;
                     if (FarmComplete) { done.Add(StoryScript.E_FarmArrival); return null; }
-                    return Find(StoryScript.E_FarmArrival);
+                    return Arrival(StoryScript.E_FarmArrival);
                 case Region.Ruin3:
                     if (!done.Contains(StoryScript.I_Ruin3Arrival))
                     {
                         if (Ruin3SpellAccepted || Ruin3Restored) done.Add(StoryScript.I_Ruin3Arrival);
-                        else return Find(StoryScript.I_Ruin3Arrival);
+                        else return Arrival(StoryScript.I_Ruin3Arrival);
                     }
                     if (Ruin3Restored && !done.Contains(StoryScript.J_Ruin3Complete)) return Find(StoryScript.J_Ruin3Complete);
                     return null;
@@ -487,6 +505,10 @@ namespace Fyp.Development.Story
             else if (storyCamera != null) yield return storyCamera.Fade(0f, .6f);
 
             done.Add(StoryScript.Opening);
+            // One-time controls card at the moment control would be handed over. The story lock stays active, so the
+            // cursor is free and movement / mouse look are paused until "Got it!". RunOpening runs once per scene load,
+            // so it appears once per adventure (regional travel never reloads the scene; Replay and Start Adventure do).
+            if (controlsTutorial != null) yield return controlsTutorial.Run();
             regionSince = Time.unscaledTime;
             Unlock();
             busy = false;

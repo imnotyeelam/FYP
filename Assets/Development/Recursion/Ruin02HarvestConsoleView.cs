@@ -82,9 +82,18 @@ namespace Fyp.Development.Recursion
                 "    plot[r][p] = EMPTY;",
                 "}"
             };
+            // Whole farm (playtest feedback): harvest itself never changes row. The farm makes one separate call per row,
+            // exactly as RecursiveHarvestLesson does (Harvest(row, 10) for rows 1..3): row stays fixed for that whole call
+            // chain while n counts down. Wording avoids the blanks' expressions.
+            text.Append("\n\n" + FypUiTheme.LineNumberTag + "// whole farm, one chain per row:</color>");
+            text.Append("\n" + FypUiTheme.LineNumberTag + "// row fixed, n counts down</color>");
+            for (int r = 1; r <= 3; r++)
+                text.Append("\n" + FypUiTheme.LineNumberTag + (lines.Length + r) + "</color>  harvest(" + r + ", 10);" +
+                            (r == row ? FypUiTheme.LineNumberTag + "  // this row</color>" : ""));
+            int helperStart = lines.Length + 3;
             text.Append("\n\n" + FypUiTheme.LineNumberTag + "// helpers</color>");
             for (int i = 0; i < helpers.Length; i++)
-                text.Append("\n" + FypUiTheme.LineNumberTag + (lines.Length + i + 1) + "</color>  " + helpers[i]);
+                text.Append("\n" + FypUiTheme.LineNumberTag + (helperStart + i + 1) + "</color>  " + helpers[i]);
             return text.ToString();
         }
 

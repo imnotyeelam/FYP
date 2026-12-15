@@ -3568,3 +3568,331 @@ Each point is within its target's interaction range (checked earlier: 2.8-4.6 m)
 - Credentials: none in the commit.
 
 **State:** gameplay, UI, audio, navigation and backend are frozen at this release. The next phase is participant evaluation with build v1.3.0. Any change after this point needs an explicit owner request and a new build and version.
+
+## 90. Usability refinements after v1.3.0 playtest observations (14 Dec 2026), implemented, not built or committed
+
+**Owner request:** three focused refinements: a one-time controls tutorial, a Magic Tutor connection status indicator with manual Reconnect, and persistent guided-simulation completion. No build, commit or push yet. Build 1.3.0 (section 88) does not contain these changes; releasing them needs a new build and version.
+
+**1. One-time gameplay controls tutorial** (`Story/ControlsTutorialView.cs`, new):
+- Parchment card (`Popup_paper_bg`), Vanilla Caramel font, moss button (`UI_ButtonMoss`, parchment label like the existing Finish/Replay buttons), "Got it!".
+- Lists the existing bindings, verified in code: W A S D move (`PlayerMovement`), mouse look (`CwpThirdPersonCamera`), hold Shift sprint (Left or Right Shift), E interact (`InteractionHintManager`), plus "Esc frees the mouse cursor; click the world to continue" (`CursorManager`). No binding changed.
+- Shown by `StoryDirector.RunOpening` after the opening storybook and cinematic, immediately before `Unlock()`. The story lock is still active, so the cursor is free and movement/mouse look are ignored (they read input only while the cursor is locked). "Got it!" ends the wait, then the director unlocks as before.
+- Once per adventure: `RunOpening` runs once per scene load. Regional travel never reloads the scene; Start Adventure and Replay do, so the card returns for a new adventure.
+- The button has no keyboard navigation and the selection is cleared, so story Space presses cannot dismiss it. The objective card and the indicator stay hidden while it is open (director busy).
+
+**2. Magic Tutor connection status:** superseded by section 91. The player-facing indicator (`MagicTutorStatusView`), its `StoryDirector` wiring and the `CursorManager` click exception were removed; the diagnostics and Reconnect moved to the hidden Developer & Recovery panel.
+
+**3. Persistent simulation completion** (`SpellbookRecursionSimulation`, `Ruin02SpellbookSimulation`, `Ruin02FarmGuideSimulation`, their UIs, and `Ruin01JumpGuidedSimulation`):
+- Completion eligibility is now the latched "final checkpoint reached" flag, separate from the displayed checkpoint. `CompleteLesson()` returns true once that flag is set (previously it also required the final step to be on screen, so Finish was visible after Previous but did nothing). Calling it again after completion is harmless.
+- The UIs show Finish whenever the flag is set, including on reopening after completion (the old `&& !IsCompleted` condition was removed).
+- Magic Leap guide: new `HasReachedFinalCheckpoint`, set at checkpoint 8/8 after the unwinding preview; Finish stays visible and works at earlier checkpoints. The Finish button's left anchor moved from 0.5046 to 0.51 so it has a clear gap from Next when both show.
+- The initial required simulation still cannot be skipped: Finish is hidden and refused until the final checkpoint has been reached once. State is per scene load, so a new adventure or Replay resets it.
+
+**Scene wiring:** `Story/Editor/UsabilityRefinementInstaller.cs` (no menu item; `Install()` refuses Play Mode, a dirty scene or a second run) added `StoryCanvas/ControlsTutorial` and assigned `StoryDirector.controlsTutorial` (Undo-registered, scene saved). (The `StoryCanvas/MagicTutorStatus` object it also added was removed in section 91.) Scene backup before wiring: `LocalBackups/UsabilityRefinements_4eb1065/` (ignored by Git).
+
+**Verification (Editor Play Mode, targeted, no paid AI requests):**
+- Compilation clean; no new Console errors or warnings.
+- Controls card appeared after the opening at 1024x768 and 1920x1080; cursor free, story lock active; holding W+Shift for 30 frames moved the player 0.000 and turned the camera 0.00 degrees. "Got it!" restored control: lock released, cursor locked and hidden, objective card and indicator visible, W moved the player 1.82 units in 30 frames. After Replay the director's narrative flags were empty and the opening was running again (the card follows it); the card itself was not watched reappearing because the Editor player loop was throttled at that point.
+- Indicator checks: superseded (indicator removed in section 91).
+- Guided simulations (bridge, staff, harvest via their real `Open()`; Magic Leap at component level because its open guard needs the player on the jump start surface): fresh guide Finish hidden and `CompleteLesson` refused; at the end Finish shows; stays after Previous and Replay; stays after Close and reopen; clicking Finish completes, closes and restores controls; a completed guide reopened still offers Finish. Magic Leap Next and Finish do not overlap (22 px gap at 1920x1080, anchored to the panel).
+- After Replay: all four guides reset (not reached, not completed, early completion refused).
+- During the first run the card was dismissed once by a click I did not send (most likely a real click in the Unity window); control was handed back normally.
+- Testing aid only (in memory, restored before stopping): Input System Play Mode routing set to "all input to Game view" so queued keys reached the game while the terminal had focus.
+
+**Screenshots:** `Reports/UsabilityRefinements/` (controls card at 1024x768 and 1920x1080, Magic Leap Finish next to Next; recovery panel shots in section 91).
+
+**Not tested:** a standalone build; a real player walking up to the Magic Leap guide.
+
+## 91. Hidden Developer & Recovery panel replaces the Magic Tutor status indicator (14 Dec 2026), implemented, not built or committed
+
+**Owner request (change of direction):** no player-facing connection HUD. Instead a hidden Developer & Recovery panel (Editor and standalone) with Magic Tutor diagnostics, Reconnect and emergency respawn. The controls tutorial and persistent simulation completion (section 90) stay. No build, commit or push yet.
+
+**Access** (`Assets/Development/Recovery/DeveloperRecoveryPanel.cs`, new; scene object `Production_Gameplay/DeveloperRecovery`):
+- Opens when the owner-chosen six-digit sequence is typed (number row or numpad). The sequence exists only in that script and is not shown in any player-facing UI. Any other key, a wrong digit or 3 s without a digit resets it. Ignored while a TMP or legacy input field is focused (code editors, typed answers).
+- Opens only in ordinary free roam: cursor locked, movement and camera on, no story event, Final Portal sequence, challenge, guide, book, cinematic or restoration (`StoryDirector.NoSequenceOwnsPlayer`), and not while the Editor-only developer panel is open. Typing the code elsewhere does nothing.
+- While open: movement and camera off, cursor free (`CursorManager.SetUIOpen(true)`, so clicks and Esc no longer re-lock it), interaction hints hidden, and story events cannot start (they require the cursor lock). Closes with the X button, Resume Game or Esc (Esc handled in `LateUpdate`, like the guides); the previous control and cursor state is restored.
+- The numeric sequence is a convenience, not authentication: nothing in the panel is privileged. The Editor-only `RuinDeveloperPanel` (Tab) and its progression shortcuts are unchanged and still disabled in player builds.
+
+**Magic Tutor diagnostics** (read-only from `AIBackendStatus` and `AIParticipantAccess`; never shows the code, keys or URLs):
+- Backend connection (reachable / waking / offline / checking, Cloud or Local) and participant access (no code, accepted, not accepted).
+- AI service as reported by `/health` (enabled, mock, disabled, unknown), with a note that this does not prove AI replies work, plus whether an AI reply has been confirmed this session.
+- Last response time, split into health-check latency (`LastHealthSeconds`, new `LastHealthAt`) and AI feedback latency (new `LastFeedbackSeconds` / `LastFeedbackAt` / `LastFeedbackOutcome`, measured in `ChallengeAIFeedback` around the existing POST and passed through `ReportFeedbackResult`).
+- Quota: "limit reached" only after the server's "AI feedback limit reached" 429; "not exhausted at the last AI reply" after a successful reply; otherwise "unknown". It never claims remaining quota (the server does not report it).
+- Last connection error (new `LastError` / `LastErrorAt`, set by failed health checks, failed feedback POSTs and failed access checks).
+- Reconnect reuses `AIBackendStatus.Reconnect` (section 90: one `/health` and, with a code, one `/auth/check`; 20 s cooldown; no AI request, quota use, quota reset or auth bypass). The button shows "Checking..." and the remaining cooldown.
+
+**Emergency respawn:**
+- Destinations: Main Hub (`DeveloperRecovery/Recovery_HubSpawn`, the adventure's start pose -4.6, 0.21, 60.0), Ruin I (`Hub_Ruin01_Gateway` arrival `L1_Spawnpoint`), Ruin II (`Hub_Ruin02_Gateway` arrival `EntrySpawn`), Magical Farm (the farm gateway's `FarmEntrySpawn`), Ruin III (`Hub_Ruin03_Gateway` arrival `R3_MK_PlayerArrival`): the same arrival markers the game's own travel uses.
+- (Superseded by section 93: all five destinations are now always available.) Availability followed the game's own travel links from the player's current region (`StoryDirector.CurrentRegion`, falling back to the now-public `StoryDirector.RegionOf`): Hub to Ruin I and Ruin II always, to Ruin III only when its gateway is open (`Ruin03TravelStone.TrailGateOpen`); Ruin I to Hub only after the Ruin I fragment is collected; Ruin II to the Farm after the staff restoration (`Ruin02FarmAccess.StaffCompleted`) and to the Hub after the Ruin II fragment; Farm to Ruin II; Ruin III to Hub. The current region is always available (respawn at its arrival point). Unreachable destinations are disabled and labelled "(locked)".
+- Refused (buttons disabled, reason shown) while any story event, Final Portal sequence, challenge, guide, book, cinematic, restoration or the Magic Jump owns the player.
+- Relocation reuses `TeleportManager.TeleportTo` (instant move, arrival veil, sound) and the travel stones' safe pattern: jump trail cleared, CharacterController state kept, vertical velocity reset, follow camera shifted and aligned behind the player, `Physics.SyncTransforms`, hints hidden; then the panel closes and restores controls and cursor lock. Objective, region and trail update on their own from the new position; arrival story beats play as they would after normal travel.
+- Nothing is granted, unlocked, completed or reset.
+
+**Cleanup:** `Story/MagicTutorStatusView.cs` (+ meta) deleted; `StoryCanvas/MagicTutorStatus` removed from the scene; `StoryDirector.tutorStatus` removed; `CursorManager.cs` reverted to the committed version; the indicator-only `TutorConnection` / `Connection` / `ConnectionLabel` removed from `AIBackendStatus`. Automatic health checks and local fallback are unchanged. `UsabilityRefinementInstaller` now has `InstallControlsTutorial()` and `InstallRecoveryPanel()` (no menu items). The panel's UI is built at runtime (only the component, its references and the hub marker are serialized).
+
+**Verification (Editor Play Mode, Cloud backend without a participant code, no paid AI requests):**
+- Compilation clean; no new Console errors or warnings.
+- Typing a wrong digit kept the panel closed; the full sequence on the number row opened it; on the numpad it opened it again in Ruin I. While open: cursor free and visible, movement and camera off. While the Ruin I arrival dialogue was running, the sequence did not open it. Esc closed it and restored cursor lock, movement and camera.
+- Diagnostics in the hub: reachable (Cloud), no code entered, AI service enabled but not confirmed, health 0.85 s, no AI request, quota unknown, no error. Reconnect: exactly one extra `/health` request (count 1 to 2), 20 s cooldown shown, second Reconnect refused, no feedback request.
+- Fresh adventure in the hub: Hub (here), Ruin I, Ruin II available; Farm and Ruin III locked. Respawn to Ruin I: on the arrival marker (0.01), grounded, region Ruin1, camera 6.7 behind, controls and cursor lock restored; progress snapshot unchanged (no fragments, all guide flags false, bridge and jump incomplete) apart from the Ruin I arrival story beat, which normal travel also plays. In Ruin I without the fragment: only Ruin I available.
+- With the Ruin I fragment marked collected (test-only, Play session): Hub, Ruin I and Ruin II available, Farm and Ruin III locked; respawn to the Hub landed on the marker (0.04), grounded, controls restored, trail pointing to Ruin II; fragments unchanged. Arriving triggered the Ruin I complete and Sanctuary story beats; while they ran, the respawn buttons were disabled with the reason shown and a forced click did not move the player.
+- Testing aid only (in memory, restored before stopping): Input System Play Mode routing set to "all input to Game view".
+
+**Screenshots:** superseded by the section 92 layout (see there).
+
+**Not tested:** a standalone build (the panel has no Editor-only code paths, but it has not run in a player); 1024x768 layout of the panel; Farm and Ruin III respawns (rules exercised only through the locked state); the input-field guard with a real focused field; Reconnect with a participant code (`/auth/check`); the quota and error lines against real failures.
+
+## 92. Developer & Recovery panel: readable diagnostics layout and connection-attempt display (14 Dec 2026), implemented, not built or committed
+
+**Owner review:** the panel works, but the diagnostics text block was too dense. **Owner real-world test (passed):** with the deployed backend, the owner disconnected the network, reconnected it and pressed Reconnect, and AI feedback recovered afterwards. During the disconnection the panel showed "Reconnecting..." instead of "Offline". This section explains why and changes the display only.
+
+**Finding (no bug):** Reconnect (and any automatic warm-up check) keeps retrying `/health` within the existing warm-up budget, `AIBackendConfig.WarmUpBudgetSeconds` = 75 s (sized for a Render Free cold start). Attempts retry after 2, 4, 8 and 15 s waits, each request limited to the budget left (at most 45 s), and the state becomes Offline once the next retry would pass the budget. So "Reconnecting" for up to about 75 s after a disconnection is the designed behaviour. Verified twice in Play Mode against an unreachable local backend (Editor switched to Local in memory, nothing listening on port 8000): Reconnecting at 0 s, Offline at 73.5 s after a mode-change warm-up and at 73.4 s after a manual Reconnect (seven health attempts each, no AI requests). Timeout, retry, cooldown and authentication logic are unchanged.
+
+**Changes (UI plus two read-only diagnostics):**
+- `DeveloperRecoveryPanel` left column rebuilt as label-value rows, with larger text (labels 22, values 23 bold, notes 19; auto-size floors 15-16) and more spacing:
+  - Backend connection with a detail line;
+  - Backend mode (Cloud (deployed server) / Local (this computer));
+  - Participant access (Accepted / No code (local hints) / Code not accepted / Checking... / Not required (Local));
+  - AI service (from `/health`);
+  - AI reply (Confirmed / Not confirmed yet / Last request failed), plus a one-line note that only a successful AI reply confirms AI works.
+- Two small cards: Health check latency and AI feedback latency, each with its time (and, for feedback, OK or the failure).
+- Quota: Last request OK / Limit reached / Unknown, with "Remaining quota is not reported by the server." (plus the feedback pause, if any).
+- Last connection error with its time, in red (or "None this session").
+- Reconnect now sits at the bottom of the diagnostics column, level with Resume Game, with the status message beside it.
+- Colours: muted green (`FypUiTheme.ForestGreen`) for confirmed success, amber for pending or unknown, muted red (`FypUiTheme.Ember`) for failures.
+- Connection states:
+  - Reconnecting (amber) shows "Trying for N s of 75 s timeout", read from the actual budget constant.
+  - Reachable (green) shows the last health check time.
+  - Offline (red) shows "No reply within the 75 s timeout".
+- The Reconnect button reads "Reconnecting..." and is disabled during any connection attempt or access check; during the 20 s cooldown it shows "Reconnect (Ns)".
+- `AIBackendStatus`: read-only `ConnectionAttemptSeconds` (time since the current warm-up attempt started; the start time is recorded where the routine already resets its local start) and `CheckingAccess` (a Reconnect `/auth/check` is in flight). No behaviour change.
+- The emergency respawn column, the parchment style and all recovery behaviour are unchanged. The panel UI is still built at runtime, so the scene is unchanged by this section.
+
+**Verification (Editor Play Mode, no paid AI requests):** compilation clean; panel opened through the normal `Open()` path after the opening and controls card.
+- At 1920x1080 in Cloud mode: Reachable, health 1.06 s, quota Unknown, no error.
+- At 1024x768 in Local mode: Reconnecting with the counter, button disabled, and a direct `Reconnect()` call refused during the attempt; then Offline with the red detail and the error "Health check: ConnectionError". Detail lines render at full 19 size with no overflow.
+- Restored afterwards: Cloud mode, Input System Play Mode settings, Game view size; Main Menu scene reopened; scene and ProjectSettings unchanged.
+
+**Screenshots:** `Reports/UsabilityRefinements/recovery_panel_reachable_1920x1080.png`, `recovery_panel_reconnecting_1024x768.png`, `recovery_panel_offline_1024x768.png`. The earlier dense-layout shots were removed. A 1920x1080 Offline capture was unusable (the panel had been closed by an input outside the test) and was not retaken.
+
+**Not tested:** a standalone build; Reconnect with a participant code and the access row's Checking / Not accepted states; Limit reached and a failed AI request against the live backend (rendering logic only).
+
+## 93. Emergency respawn: all five destinations always available (14 Dec 2026), implemented, not built or committed
+
+**Owner request:** the Developer & Recovery panel is for researcher-assisted emergency recovery during participant evaluation, not normal navigation. All five respawn buttons (Main Hub, Ruin I, Ruin II, Magical Farm, Ruin III) must be available regardless of region or progress, without granting, completing or unlocking anything, and without changing normal travel rules.
+
+**Changes:**
+- `DeveloperRecoveryPanel`: buttons no longer require the destination to be reachable by normal travel. Labels are plain (the current region still shows "(here)"; "(locked)" is gone). The note reads "Moves you to a safe arrival point (researcher-assisted recovery). Progress, fragments and completed lessons are kept; nothing is unlocked or completed."
+- The technical guards are unchanged: buttons are disabled with the reason shown while a story event, Final Portal sequence, challenge, guide, book, cinematic, restoration or the Magic Jump owns the player, and the panel itself opens only in free roam. Destinations are still the existing arrival markers, reached with the same teleport pattern.
+- The old travel-graph check (`Reachable`) now only classifies a respawn as earned or emergency-only.
+- `StoryDirector.SuppressArrivalBeat(Region)` (presentation only): for an emergency-only respawn the panel asks the story director to skip that region's arrival beat (B Ruin I, D Ruin II, E Farm, I Ruin III) for the current visit. The beat is not marked as played, so it plays on the first legitimate arrival. The suppression clears as soon as the player leaves the region. Completion beats (for example J Ruin III complete) and Hub events are unaffected.
+
+**Why entering an unearned region does not change progression or trap the player:**
+- Arrival triggers nothing except the (now suppressed) arrival beat. Fragments, challenge and simulation completion, story flags, participant access, the Ruin III gateway seal (`Ruin03TravelStone.Unlocked` / `TrailGateOpen`), the Ruin II farm and return gates and the Final Portal all read their own state, not the player's region.
+- Normal travel stones keep their rules: for example, the Ruin II return stone still requires the fragment, and the hub Ruin III stone stays sealed until the main story is complete.
+- The panel always offers every destination, so a player placed where normal travel has no exit (Ruin I or Ruin II before its fragment) can always be moved back. The Farm's return stone to Ruin II and the Ruin III return stone to the Hub work as before.
+- Limitation (by design of this request): the Magical Farm harvest console and the Ruin III spell console have no prerequisite checks of their own (travel was their gate). A participant moved there early can play those lessons out of the usual order. This grants nothing extra: the Ruin II fragment still requires both the staff restoration and the farm, and Ruin III completion does not open the hub gateway or finish the main story. Researchers should return participants to their current objective after recovery.
+
+**Verification (Editor Play Mode, Cloud without a code, no AI requests):** compilation clean. New adventure, then respawns in the order Hub → Farm → Ruin I → Ruin III → Hub → Ruin II.
+- All five buttons were enabled at every step.
+- Every respawn landed on its marker (0.01-0.25 m), grounded, with region updated, panel closed, cursor locked and movement restored.
+- The three emergency-only visits (Farm, Ruin I, Ruin III) played no story beat and did not mark their arrival beats as played.
+- The final legitimate Hub → Ruin II hop played the Ruin II arrival beat normally (suppression cleared).
+- The progress snapshot was unchanged from the baseline:
+  - no fragments, main story incomplete, staff incomplete;
+  - Ruin III gateway still sealed, bridge and jump incomplete;
+  - no participant code;
+  - story flags only gained the legitimate Ruin II arrival beat.
+- Restored: Input System Play Mode settings; Main Menu scene reopened; scene and ProjectSettings unchanged.
+
+**Screenshot:** `Reports/UsabilityRefinements/recovery_panel_all_destinations_1920x1080.png`.
+
+**Not tested:** a standalone build; respawns while a participant has partial progress in the destination (for example a half-finished farm), which the existing per-session state handles in normal play; legitimately reaching a region after an emergency visit there (only the clearing of the suppression and an unrelated legitimate beat were observed).
+
+## 94. Evaluation build v1.3.1 (14 Dec 2026), built; awaiting the owner's manual standalone test, not committed
+
+**Owner approval:** the owner reviewed and approved all usability refinements: the controls tutorial and persistent simulation completion (section 90), the hidden Developer & Recovery panel (section 91), the redesigned diagnostics UI with the Reconnecting/Reachable/Offline display (section 92) and unrestricted emergency respawn destinations (section 93). Requested: a final v1.3.1 Windows evaluation build, preserving the v1.3.0 build, with no further features, no backend changes and no lengthy automated playthroughs. The owner will test the standalone build manually before any commit or push.
+
+**Pre-build review:**
+- Play Mode off.
+- Diff limited to the intended changes:
+  - the three refinements and follow-ups (`AIBackendStatus`, `AIParticipantAccess`, `ChallengeAIFeedback`, the four guided-simulation models/UIs plus the Magic Jump guide, `StoryDirector`);
+  - new files: `Recovery/DeveloperRecoveryPanel.cs`, `Story/ControlsTutorialView.cs`, `Story/Editor/UsabilityRefinementInstaller.cs` (Editor-only, not in the player);
+  - the production scene (only the `ControlsTutorial` and `DeveloperRecovery` objects added, plus the Magic Jump Finish anchor moved);
+  - this handover and the screenshots.
+- `CursorManager.cs` and `AIBackendConfig.cs` are unchanged from v1.3.0.
+- The untracked `Reports/Questionnaire*` folders are the owner's and not part of this work.
+- No secrets in the new code.
+
+**Change:** Player Settings version `1.3.0` -> **`1.3.1`** (`PlayerSettings.bundleVersion`; the only `ProjectSettings` diff).
+
+**Build:** `BuildPipeline.BuildPlayer`. Scenes `MainMenu`, `CozyWoodland_Production`; StandaloneWindows64; `BuildOptions.None` (Development Build off). Target folder checked absent first; scenes saved and clean.
+
+**Result: Succeeded.**
+- 0 errors and 9 warnings, in 43.7 s:
+  - 7 are the vendor shader `GAP_SG/MasterScroll01_Unlit` "pow(f, e)" warning (harmless, as in v1.3.0);
+  - 2 are MCP-for-Unity WebSocket notices from the Editor bridge (the bridge stalled while the build blocked the Editor), not part of the player.
+- **Executable:** `E:\FYP\Builds\TheBrokenPortal_v1.3.1\The Broken Portal.exe`.
+- **Folder:** 285 MB (build report total 297,763,513 bytes). It contains `The Broken Portal.exe`, `UnityPlayer.dll`, `UnityCrashHandler64.exe`, `MonoBleedingEdge`, `D3D12` and `The Broken Portal_Data`, plus `The Broken Portal_BurstDebugInformation_DoNotShip` (168 KB, debug symbols only). Leave that folder out when distributing.
+- `E:\FYP\Builds\TheBrokenPortal_v1.3.0\` is untouched (timestamps from 14 Dec 02:08).
+
+**Checks (read-only):**
+- `boot.config` has no player-connection or debugging entries; `app.info` gives `imnotyeelam` / The Broken Portal; `globalgamemanagers` contains 1.3.1.
+- `Assembly-CSharp.dll` contains:
+  - the Cloud backend URL (player builds are hard-wired to Cloud, so the participant code is required);
+  - `DeveloperRecoveryPanel` with its UI text, `ControlsTutorialView`, `SuppressArrivalBeat` and `ConnectionAttemptSeconds`.
+- It does not contain the Editor-only backend-mode key, the Editor installer or the removed `MagicTutorStatusView`.
+- `RuinDeveloperPanel` is compiled in but disables itself in player builds (`#if !UNITY_EDITOR`), so its Editor-only shortcuts stay excluded.
+- `level1` contains `DeveloperRecovery`, `Recovery_HubSpawn` and `ControlsTutorial`, and no `MagicTutorStatus`.
+- The panel has no Editor-only code paths. Its standalone behaviour has not been run yet.
+- Editor left with version 1.3.1, Development Build off, Main Menu scene open and clean.
+
+**Not run (owner):** the manual standalone test:
+- participant code against Render and AI feedback;
+- the controls card after the opening;
+- the hidden panel in the player (sequence on number row and numpad, X/Esc/Resume, diagnostics, Reconnect, all five respawns);
+- persistent Finish in the guides;
+- cursor and camera behaviour and a normal progression path.
+
+Then commit and push the version bump, the refinements, the scene and this handover.
+
+## 95. Magic Farm: explaining row and n, and how the whole farm is processed (15 Dec 2026), implemented, not built or committed
+
+**Participant feedback (playtest):** a participant did not understand why `harvest(row, n)` has two parameters when only `n` decreases in the recursive call. The move from one row to the next was not explained.
+
+**Verified against the implementation first:**
+- `RecursiveHarvestLesson.Create` loops rows 1..3 and calls `Harvest(row, 10, ...)` once per row.
+- `Harvest` returns at `n == 0`, otherwise recurses with `(row, n - 1)` and then checks plot `(row, n)` on the way back.
+- `row` is never changed inside a call chain; the row change is external (the lesson loop, driven by the console's Run Row and `Ruin02FarmSimulation.StartNextRow`).
+- Rows are 1..3 and plots 1..10 (`Row01..03/Plot01..10`). The console's stack labels and AI context already state "Initial call per row: harvest(row, 10)".
+- So `harvest(1, 10); harvest(2, 10); harvest(3, 10);` matches the implementation exactly.
+
+**Changes (presentation only):**
+- **Harvest Console code well** (`Ruin02HarvestConsoleView.BuildCode`, Cascadia Mono):
+  - after the `harvest` function, a "whole farm" block: `// whole farm, one chain per row:` / `// row fixed, n counts down`, then numbered lines `harvest(1, 10);`, `harvest(2, 10);`, `harvest(3, 10);`;
+  - the current row's line is marked `// this row`;
+  - helper line numbers continue after it.
+  - Scene: the scroll hint now reads "scroll for the whole farm and helpers" (one text change, saved with Undo).
+- **Harvest Console message** after a row (`Ruin02HarvestConsole.Refresh`): "Row k harvested! Row k+1 starts its own call chain, again from n = 10. Fill in the missing expression for Row k+1." (the Row 3 helper note still follows).
+- **Farm Simulation Guide** (`Ruin02FarmGuideSimulation`): on the final checkpoint only (which every player reaches before Finish), a runtime-built `FarmRowsNote` replaces the colour legend on the left page. It reads: "In the Magical Farm the spell has two inputs: row stays the same for a whole call chain and n counts down like k. After a row is finished, the farm starts a separate call for the next row:", followed by `harvest(1, 10);  harvest(2, 10);  harvest(3, 10);`.
+  - The explanation uses Vanilla Caramel (the diagram font); the code line uses Cascadia Mono (the guide's code font), kept on one line.
+  - Previous/Replay/slider away from the final checkpoint restore the legend.
+- **Answer safety:**
+  - No text contains a blank's expression (`n == 0`, `n - 1`, `hasCrop(row, n)`).
+  - "n counts down" matches the guide's own visible `gather(k - 1)` and the console code already shown for Row 1. It does not say "to 0" (Row 1's blank).
+  - Answers, validation, AI context, the recursion model, simulations, guide checkpoints (32) and rewards are unchanged.
+
+**Verification (Editor Play Mode, no AI requests):** compilation clean.
+- Guide: note hidden at the start, shown at checkpoint 32/32 (legend hidden), hidden again on Previous (legend back). Finish still completes the guide.
+- Fonts and sizes: Vanilla Caramel 23 and Cascadia Mono 22-23, no overflow at 1920x1080 and 1024x768.
+- Console: the whole-farm block is shown with "// this row" on Row 1. After a correct Row 1 (test session only), the marker moved to Row 2 and the new row-complete message was shown without overflow.
+- At 1024x768 the first draft's comments were clipped and the guide code line wrapped; both fixed (shorter comments, unwrapped code line) and rechecked.
+- The existing helper line `return plot[r][p] == CARROT;` is also clipped at 1024x768 (pre-existing, unchanged).
+- Restored: Input System Play Mode settings; scene clean apart from the saved hint text.
+
+**Screenshots** (`Reports/UsabilityRefinements/`): `farm_guide_final_rows_note_1920x1080.png`, `farm_guide_final_rows_note_1024x768.png`, `farm_console_whole_farm_row1_1920x1080.png`, `farm_console_whole_farm_1024x768.png`, `farm_console_whole_farm_row2_1920x1080.png` (row-complete message; taken before the comment wording was shortened).
+
+**Build:** the v1.3.1 build (section 94) does not contain this change. Releasing it needs a rebuild after owner approval.
+
+## 96. Harvest Console code well: no clipping at 1024x768 (15 Dec 2026), implemented, not built or committed
+
+**Owner request:** fix the pre-existing clipping of `return plot[r][p] == CARROT;` in the Harvest Console code well at 1024x768 (noted in section 95). All code and helpers must stay fully readable at 1024x768 and 1920x1080, with the same content, Cascadia Mono and style, and no unnecessary overall font reduction. Layout only.
+
+**Cause:**
+- The code text is Cascadia Mono 21, no wrapping, inside a masked viewport with vertical scrolling only.
+- Its widest line needs about 453 canvas units, including the text margins.
+- The console panel is anchored to a fraction of the screen width, and the canvas scaler matches width and height 50/50, so on a 4:3 screen the panel is narrower in canvas units.
+- The viewport is 502 units wide at 16:9 but about 441 at 1024x768, so the helper line was cut off by the mask.
+
+**Fix:**
+- **Scene:** `MagicHarvestConsolePanel/CodeViewport` anchors widened from x 0.09-0.92 to 0.07-0.935. This keeps an even inset inside the dark `CodeWell` (0.06-0.94) and gives about 453 units at 4:3 and 523 at 16:9. Saved with Undo.
+- **Script:** `Ruin02HarvestConsole.FitCodeWidth()`, called after the code text is set in `Refresh`:
+  - keeps the designed size (21) whenever the widest line fits;
+  - otherwise reduces the size only as far as needed (to 0.1), never below 18;
+  - recalculates only when the viewport width or text length changes.
+- Code content, line numbering, colours, highlighting and Cascadia Mono are unchanged; recursion, answers and gameplay are untouched.
+- **Scene hygiene:** a read-only Edit Mode measurement had briefly activated the panel. That changed five auto-sized stack-label sizes (21 -> 19.95, recalculated at runtime anyway) and the code text's content-size-fitter height (190 -> 0), and these were picked up by the save. Both were restored to their committed values before the final save.
+  - The remaining scene changes from sections 90-96 are: the controls tutorial and recovery objects, the Magic Jump Finish anchor, the scroll-hint text and the viewport anchors.
+  - The hint's text edit also re-synced TMP's cached 32-bit colour to its actual colour (0.66, 0.62, 0.56). Rendering is unchanged.
+
+**Verification (Editor Play Mode, guide finished via the normal Finish, console opened through its E interaction path, no AI requests):** compilation clean. All 21 code lines were measured against the text area, and screenshots were taken scrolled to the top and to the helpers.
+- 1024x768: viewport 453, font 20.5 (about 2% smaller), widest line ends 12 units inside the margin. Nothing is clipped.
+- 1920x1080: viewport 523, font 21 (unchanged), ample room.
+
+**Screenshots** (`Reports/UsabilityRefinements/`): `farm_console_helpers_1024x768.png`, `farm_console_code_top_1024x768.png`, `farm_console_helpers_1920x1080.png`.
+
+**Build:** not in the v1.3.1 build (section 94); needs a rebuild after approval, together with section 95.
+
+## 97. Evaluation build v1.3.2 (15 Dec 2026), built; approved without a standalone runtime test (see section 98)
+
+**Owner approval:** the owner approved the Magic Farm row/n explanation (section 95) and the Harvest Console code-well layout correction (section 96), in addition to the refinements already approved for v1.3.1 (sections 90-94). Requested: the final v1.3.2 Windows evaluation build, preserving the v1.3.0 and v1.3.1 builds, with no new features, no backend changes and no lengthy automated playthroughs. The owner will test the standalone build before any commit or push.
+
+**Pre-build review** (diff against the v1.3.0 release commit `4eb1065`):
+- Play Mode off; scenes saved and clean.
+- **Scripts:** `AIBackendStatus`, `AIParticipantAccess`, `ChallengeAIFeedback`, the guided-simulation models/UIs and the Magic Jump guide, `Ruin02FarmGuideSimulation`, `Ruin02HarvestConsole`, `Ruin02HarvestConsoleView`, `StoryDirector`.
+- **New files:**
+  - `Recovery/DeveloperRecoveryPanel.cs`;
+  - `Story/ControlsTutorialView.cs`;
+  - `Story/Editor/UsabilityRefinementInstaller.cs` (Editor-only).
+- **Production scene:**
+  - added the `ControlsTutorial` and `DeveloperRecovery` objects;
+  - moved the Magic Jump Finish anchor;
+  - changed the Harvest Console scroll-hint text (with TMP's colour re-sync);
+  - widened the `CodeViewport` anchors.
+- **Other:** `ProjectSettings` (version line only), `CLAUDE.md`, this handover, `Reports/UsabilityRefinements/`.
+- `RuinDeveloperPanel.cs`, `AIBackendConfig.cs` and `CursorManager.cs` are unchanged since v1.3.0.
+- The untracked `Reports/Questionnaire*` folders and `Builds/TheBrokenPortal_v1.3.1.zip` are the owner's and were left alone.
+
+**Change:** Player Settings version `1.3.1` -> **`1.3.2`** (the only `ProjectSettings` diff against v1.3.0 is `bundleVersion: 1.3.0` -> `1.3.2`).
+
+**Build:** `BuildPipeline.BuildPlayer`. Scenes `MainMenu`, `CozyWoodland_Production`; StandaloneWindows64; `BuildOptions.None` (Development Build off). Target folder checked absent first.
+
+**Result: Succeeded.**
+- 0 errors and 9 warnings, in 40.2 s:
+  - 7 are the vendor shader `GAP_SG/MasterScroll01_Unlit` "pow(f, e)" warning (harmless, as in v1.3.0/v1.3.1);
+  - 2 are MCP-for-Unity WebSocket notices while the build blocked the Editor, not part of the player.
+- **Executable:** `E:\FYP\Builds\TheBrokenPortal_v1.3.2\The Broken Portal.exe`.
+- **Folder:** 285 MB (build report total 297,766,089 bytes): `The Broken Portal.exe`, `UnityPlayer.dll`, `UnityCrashHandler64.exe`, `MonoBleedingEdge`, `D3D12`, `The Broken Portal_Data`, plus `The Broken Portal_BurstDebugInformation_DoNotShip` (168 KB, debug symbols only; leave it out when distributing).
+- `TheBrokenPortal_v1.3.0\` (14 Dec 02:08), `TheBrokenPortal_v1.3.1\` (14 Dec 21:45) and `TheBrokenPortal_v1.3.1.zip` (15 Dec 09:11) are untouched.
+
+**Checks (read-only):**
+- `boot.config` has no player-connection or debugging entries; `app.info` gives `imnotyeelam` / The Broken Portal; `globalgamemanagers` contains 1.3.2.
+- `Assembly-CSharp.dll` contains:
+  - the Cloud backend URL (player builds are Cloud-only, so the participant code is required);
+  - `DeveloperRecoveryPanel` and its UI text, `SuppressArrivalBeat`, `FitCodeWidth`, `BuildFarmRowsNote`;
+  - the new farm texts: the whole-farm comment, the guide's three calls, and the row-complete message.
+- It does not contain the Editor-only backend-mode key, the Editor installer or `MagicTutorStatusView`.
+- `RuinDeveloperPanel` is compiled in but disables itself in player builds, so the Editor-only progression shortcuts stay excluded.
+- `level1` contains `DeveloperRecovery`, `Recovery_HubSpawn`, `ControlsTutorial` and the new scroll hint, and no `MagicTutorStatus`.
+- Editor left with version 1.3.2, Development Build off, production scene open and clean.
+
+**Not run:** the manual standalone test (the owner later decided not to run it, section 98):
+- participant code against Render and AI feedback;
+- the controls card;
+- the hidden panel (sequence on number row and numpad, X/Esc/Resume, diagnostics, Reconnect, all five respawns);
+- persistent Finish in the guides;
+- the farm guide's final-checkpoint note and the Harvest Console's whole-farm block, row-complete message and readable code well at the test resolution;
+- a normal progression path.
+
+## 98. v1.3.2 approved as the final evaluation release (15 Dec 2026), committed; not runtime-tested as a standalone build
+
+**Owner decision:** the owner approved v1.3.2 (`Builds/TheBrokenPortal_v1.3.2/`, section 97) as the final evaluation release. The approval rests on three things:
+- the targeted Editor Play Mode tests in sections 90-96;
+- the successful build;
+- the static build verification in section 97.
+
+The owner chose not to repeat the full standalone manual playtest.
+
+**Testing status:** v1.3.2 has **not** been run or tested as a standalone player, by the owner or by Claude. It has **not** passed a manual standalone playtest. The last build that passed one is v1.3.0 (sections 88-89).
+- **Untested in the player:** the section 90-96 refinements, the participant-code check against Render and AI feedback in v1.3.2, and the 1024x768 code-well layout.
+- **Evidence for them:** Editor Play Mode only.
+- **Reasonable confidence, not runtime proof:** the backend, access and progression code is unchanged since v1.3.0, apart from status reporting in `AIBackendStatus`/`AIParticipantAccess`.
+- **First evaluation session:** watch for console or layout problems.
+
+**Release package:**
+- `Builds/TheBrokenPortal_v1.3.2.zip` holds the complete build folder except `The Broken Portal_BurstDebugInformation_DoNotShip`.
+- Builds are git-ignored (`/[Bb]uilds/`) and not committed.
+- The v1.3.0 and v1.3.1 folders and `TheBrokenPortal_v1.3.1.zip` are preserved.
+- v1.3.1 is superseded and was never committed; participants should get v1.3.2.
+
+**Commit:** "Release The Broken Portal v1.3.2 with final usability and learning refinements" on `fyp2-claude-development`, pushed. It contains the sections 90-98 source, scene, version, documentation and `Reports/UsabilityRefinements/` Editor screenshots. It excludes builds and ZIPs, the owner's `Reports/Questionnaire*` folders, and any participant codes or credentials (none are in the repository).

@@ -47,10 +47,13 @@ namespace Fyp.Development.Recursion
                 FinalCheckpointReached?.Invoke();
             }
         }
+        /// <summary>Completion eligibility is latched once the final checkpoint has been reached, so Finish keeps working
+        /// after Previous/Replay/slider moves and on reopening. Calling it again after completion is harmless (true, no event).</summary>
         public bool CompleteLesson()
         {
             EnsureInitialized();
-            if(completed || playback.Index!=playback.Trace.Steps.Count-1)return false;
+            if(completed)return true;
+            if(!reachedFinalCheckpoint)return false;
             completed=true;
             Completed?.Invoke();
             return true;

@@ -48,7 +48,9 @@ namespace Fyp.Development.Recursion
         public bool CompleteLesson()
         {
             EnsureInitialized();
-            if(completed || playback.Index!=playback.Trace.Steps.Count-1)return false;
+            // Eligibility is latched at the final checkpoint (survives Previous/Replay/slider and reopening).
+            if(completed)return true;
+            if(!reachedFinal)return false;
             completed=true;Completed?.Invoke();return true;
         }
         void OnDestroy() { if (initialized && details != null) details.Disconnect(); }

@@ -23,6 +23,9 @@ namespace Fyp.Development.Recursion
         public UnityEngine.UI.Button previous, next, finish, close;
         public bool IsOpen { get; private set; }
         public bool IsCompleted { get; private set; }
+        /// <summary>Latched once the example has been followed to its final checkpoint (after the return-phase preview).
+        /// Finish stays available from then on, also after Previous or reopening; it resets only with a new adventure (scene load).</summary>
+        public bool HasReachedFinalCheckpoint { get; private set; }
         public int Checkpoint { get; private set; }
         public int StackDepth { get; private set; }
         public int ExampleLeaps { get; private set; }
@@ -79,8 +82,8 @@ namespace Fyp.Development.Recursion
         }
         public void Finish()
         {
-            if (!IsOpen || Checkpoint != 7 || !unwound || PreviewRunning) return;
-            IsCompleted = true; Close(); jump.Open();
+            if (!IsOpen || !HasReachedFinalCheckpoint) return;
+            IsCompleted = true; Close(); jump.Open();   // Close also stops a running preview
         }
         void Refresh()
         {
@@ -88,7 +91,8 @@ namespace Fyp.Development.Recursion
             heading.text = $"Magic Jump Guided Simulation  |  {Checkpoint + 1}/8\n{titles[Checkpoint]}";
             instruction.text = explanations[Checkpoint];
             previous.interactable = Checkpoint > 0; next.gameObject.SetActive(Checkpoint < 7);
-            next.interactable = true; finish.gameObject.SetActive(Checkpoint == 7);
+            if (Checkpoint == 7 && unwound) HasReachedFinalCheckpoint = true;
+            next.interactable = true; finish.gameObject.SetActive(HasReachedFinalCheckpoint);
             ExampleLeaps = Checkpoint == 7 ? 3 : 0;
             for (int i=0;i<3;i++) previewLandings[i].color = Checkpoint == 7 ? LandingReached : LandingPending;
             ShowFocus(-1);   // only the return-phase leaps (checkpoint 7 of 8) have a visual action

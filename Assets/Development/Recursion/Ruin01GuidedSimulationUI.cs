@@ -58,7 +58,7 @@ namespace Fyp.Development.Recursion
         void RefreshFinish()
         {
             if(finishButton != null)
-                finishButton.gameObject.SetActive(open && simulation != null && simulation.HasReachedFinalCheckpoint && !simulation.IsCompleted);
+                finishButton.gameObject.SetActive(open && simulation != null && simulation.HasReachedFinalCheckpoint);
         }
 
         public void Finish()

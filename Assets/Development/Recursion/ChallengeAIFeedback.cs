@@ -170,8 +170,9 @@ namespace Fyp.Development.Recursion
             long httpStatus;
             using (var request = AIBackendRequests.CreateFeedbackPost(json, manager.feedbackTimeoutSeconds))
             {
+                float sentAt = Time.realtimeSinceStartup;
                 yield return request.SendWebRequest();
-                AIBackendStatus.ReportFeedbackResult(request); // 401/429/503/network update the shared gate; never retried
+                AIBackendStatus.ReportFeedbackResult(request, Time.realtimeSinceStartup - sentAt); // 401/429/503/network update the shared gate; never retried; latency for diagnostics
                 if (requestVersion != version) yield break;
                 httpStatus = request.responseCode;
                 failureNote = AIBackendStatus.PlayerNoteForFailure(request); // network vs auth/limit/server, for the fallback note

@@ -39,7 +39,7 @@ namespace Fyp.Development.Recursion
             Debug.Log($"[Ruin02 Interaction] Guided UI activated: panelActive={panel.activeInHierarchy}, finishVisible={(finishButton!=null && finishButton.gameObject.activeInHierarchy)}",this);
         }
         void Update(){if(open && Keyboard.current!=null && Keyboard.current.escapeKey.wasPressedThisFrame)CloseEarly();}
-        void RefreshFinish(){if(finishButton!=null)finishButton.gameObject.SetActive(open && simulation!=null && simulation.HasReachedFinalCheckpoint && !simulation.IsCompleted);}
+        void RefreshFinish(){if(finishButton!=null)finishButton.gameObject.SetActive(open && simulation!=null && simulation.HasReachedFinalCheckpoint);}
         public void Finish(){if(!open || simulation==null || !simulation.CompleteLesson())return;CloseInternal();}
         public void CloseEarly(){if(open)CloseInternal();}
         void CloseInternal()

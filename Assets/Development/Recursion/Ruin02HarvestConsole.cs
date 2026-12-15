@@ -43,6 +43,11 @@ namespace Fyp.Development.Recursion
             "collectCrop(r, p) harvests it.";
         HarvestConsoleMessageKind messageKind = HarvestConsoleMessageKind.Info;
         int rowsAtMessage;
+        // Layout only: the code well keeps its designed size (21) and shrinks just enough on narrow (4:3) screens
+        // so the longest line, "return plot[r][p] == CARROT;", is never cut off by the viewport mask.
+        const float CodeMinFontSize = 18f;
+        float codeBaseFontSize, codeFitWidth = -1f;
+        int codeFitLength = -1;
         // Wizard visuals are hidden while the console camera is active; controller/colliders are untouched.
         Renderer[] hiddenRenderers;
         bool[] hiddenRendererStates;
@@ -202,6 +207,18 @@ namespace Fyp.Development.Recursion
             Refresh();
         }
 
+        void FitCodeWidth()
+        {
+            if (codeBaseFontSize <= 0f) codeBaseFontSize = code.fontSize;
+            float available = code.rectTransform.rect.width - code.margin.x - code.margin.z;
+            if (available <= 0f || (Mathf.Approximately(available, codeFitWidth) && code.text.Length == codeFitLength)) return;
+            codeFitWidth = available; codeFitLength = code.text.Length;
+            // Preferred width scales linearly with font size: measure at the current size, convert to the base size.
+            float needed = code.GetPreferredValues(code.text, 100000f, 100000f).x * codeBaseFontSize / code.fontSize;
+            code.fontSize = needed <= available ? codeBaseFontSize
+                : Mathf.Max(CodeMinFontSize, Mathf.Floor(codeBaseFontSize * available / needed * 10f) / 10f);
+        }
+
         public void RequestClose()
         {
             if (!IsOpen) return;
@@ -220,12 +237,14 @@ namespace Fyp.Development.Recursion
             if (!simulation.IsRunning && !simulation.IsComplete && !closePending &&
                 messageKind == HarvestConsoleMessageKind.Correct && simulation.CompletedRows > rowsAtMessage)
             {
-                message = $"Row {simulation.CompletedRows} harvested! Now fill in the missing expression for Row {row}." +
+                message = $"Row {simulation.CompletedRows} harvested! Row {row} starts its own call chain, again from n = 10. " +
+                    $"Fill in the missing expression for Row {row}." +
                     (row == 3 ? "\n" + HelperNote : "");
                 messageKind = HarvestConsoleMessageKind.Info;
             }
             var step = simulation.IsRunning ? simulation.CurrentStep : null;
             code.text = Ruin02HarvestConsoleView.BuildCode(row, simulation.IsRunning, step?.Phase);
+            FitCodeWidth();
             string phase = step == null ? "Ready" : step.Phase == HarvestPhase.Call ? "Calling down" :
                 step.Phase == HarvestPhase.Base ? "Base case reached" : "Returning";
             // "Magical Farm Completed!" is asserted by the H3 Play check; keep the phrase.

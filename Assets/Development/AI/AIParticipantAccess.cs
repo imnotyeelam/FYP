@@ -74,6 +74,19 @@ namespace Fyp.Development.AI
             if (HasCode) request.SetRequestHeader(AIBackendConfig.ParticipantHeader, code);
         }
 
+        /// <summary>/auth/check for the code already held in memory (manual Reconnect). Null without a code.
+        /// No quota, no AI; the code goes only into the request header.</summary>
+        internal static UnityWebRequest CreateCurrentCodeCheck(int timeoutSeconds) =>
+            HasCode ? CreateAccessCheck(code, timeoutSeconds) : null;
+
+        /// <summary>The server accepted the held code again (manual Reconnect after a rejection).</summary>
+        internal static void MarkAccepted()
+        {
+            if (!HasCode || !Rejected) return;
+            Rejected = false;
+            Changed?.Invoke();
+        }
+
         internal static void MarkRejected()
         {
             if (!HasCode || Rejected) return;

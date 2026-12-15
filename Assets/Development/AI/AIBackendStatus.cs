@@ -12,6 +12,10 @@ namespace Fyp.Development.AI
     /// <summary>The "ai" value reported by /health: enabled (live), mock, or disabled.</summary>
     public enum AIServiceStatus { Unknown, Enabled, Mock, Disabled }
 
+    /// <summary>Player-facing Magic Tutor connection summary (presentation only; never gates gameplay).
+    /// Online means the server answered /health, which does not prove that AI replies are available;
+    /// Ready is shown only after an actual feedback reply succeeded.</summary>
+
     /// <summary>
     /// Non-blocking backend readiness tracker, created automatically once per Play session.
     ///
@@ -44,13 +48,40 @@ namespace Fyp.Development.AI
         public bool ActivePlay { get; private set; }
         public int HealthRequestCount { get; private set; }
         public float LastHealthSeconds { get; private set; } = -1f;
+        /// <summary>Local wall-clock time of the last successful /health reply (diagnostics only).</summary>
+        public DateTime? LastHealthAt { get; private set; }
+        /// <summary>Round trip of the last AI feedback POST, success or failure (-1 = none this session). Diagnostics only;
+        /// separate from LastHealthSeconds, which measures /health and says nothing about AI inference.</summary>
+        public float LastFeedbackSeconds { get; private set; } = -1f;
+        public DateTime? LastFeedbackAt { get; private set; }
+        /// <summary>"success" or a short failure label (HTTP code or network result) for the last feedback POST.</summary>
+        public string LastFeedbackOutcome { get; private set; }
+        /// <summary>Last connection or request failure (health, feedback or access check) with its time; never contains secrets.</summary>
+        public string LastError { get; private set; }
+        public DateTime? LastErrorAt { get; private set; }
         public string LastProblem { get; private set; }
         public float FeedbackCooldownRemaining => Mathf.Max(0f, cooldownUntil - Now);
+        /// <summary>True after the server answered a feedback request with its AI-call limit ("AI feedback limit reached",
+        /// HTTP 429). Cleared only when a later feedback reply succeeds: a health check cannot prove quota is available.</summary>
+        public bool QuotaExhausted { get; private set; }
+        /// <summary>True once a feedback reply succeeded since the last connection problem (the only proof AI replies work).</summary>
+        public bool FeedbackConfirmed { get; private set; }
+        public bool Reconnecting => routine != null || authRoutine != null;
+        public float ReconnectCooldownRemaining => Mathf.Max(0f, reconnectReadyAt - Now);
+        /// <summary>Seconds since the current connection (warm-up) attempt began; 0 when none is running. Diagnostics only;
+        /// the attempt ends Offline within AIBackendConfig.WarmUpBudgetSeconds.</summary>
+        public float ConnectionAttemptSeconds => routine != null && State == AIBackendReachability.Waking ? Now - attemptStartedAt : 0f;
+        /// <summary>True while a Reconnect /auth/check is in flight (diagnostics only).</summary>
+        public bool CheckingAccess => authRoutine != null;
 
         [Serializable] sealed class HealthResponse { public string status; public string ai; }
 
-        Coroutine routine;
-        UnityWebRequest active;
+        const float ReconnectCooldownSeconds = 20f;
+        const string QuotaDetail = "limit reached"; // backend 429 detail "AI feedback limit reached." (quota, not rate limit)
+
+        Coroutine routine, authRoutine;
+        UnityWebRequest active, activeAuth;
+        float reconnectReadyAt, attemptStartedAt;
         bool focused = true, paused, wasInactive, recheckRequested, stopping, hintedLocal, hintedNoCode;
         float lastInputAt, lastCheckAt = float.NegativeInfinity, cooldownUntil, offlineRetry = FirstOfflineRetrySeconds;
         static float Now => Time.realtimeSinceStartup;
@@ -155,18 +186,35 @@ namespace Fyp.Development.AI
         }
 
         /// <summary>Feedback clients report every completed POST so the gate can react (no automatic retry).</summary>
-        public static void ReportFeedbackResult(UnityWebRequest request)
+        /// <param name="seconds">Measured round trip of the POST, for diagnostics (negative = not measured).</param>
+        public static void ReportFeedbackResult(UnityWebRequest request, float seconds = -1f)
         {
             if (request == null) return;
             long code = request.responseCode;
             if (code == 401) AIParticipantAccess.MarkRejected();
             var s = Instance;
             if (s == null) return;
-            if (request.result == UnityWebRequest.Result.Success) { s.MarkReachable(); return; }
+            s.LastFeedbackSeconds = seconds;
+            s.LastFeedbackAt = DateTime.Now;
+            s.LastFeedbackOutcome = request.result == UnityWebRequest.Result.Success ? "success" :
+                code > 0 ? "HTTP " + code : request.result.ToString();
+            if (request.result != UnityWebRequest.Result.Success) s.NoteError("AI feedback: " + s.LastFeedbackOutcome);
+            if (request.result == UnityWebRequest.Result.Success)
+            {
+                s.MarkReachable();
+                bool changed = !s.FeedbackConfirmed || s.QuotaExhausted;
+                s.FeedbackConfirmed = true; s.QuotaExhausted = false;
+                if (changed) Changed?.Invoke(s);
+                return;
+            }
+            s.FeedbackConfirmed = false;
             if (code == 429)
             {
-                float wait = float.TryParse(request.GetResponseHeader("Retry-After"), out float seconds) && seconds > 0
-                    ? Mathf.Min(seconds, DefaultLimitCooldown) : DefaultLimitCooldown;
+                string body = null;
+                try { body = request.downloadHandler != null ? request.downloadHandler.text : null; } catch (Exception) { }
+                if (body != null && body.IndexOf(QuotaDetail, StringComparison.OrdinalIgnoreCase) >= 0) s.QuotaExhausted = true;
+                float wait = float.TryParse(request.GetResponseHeader("Retry-After"), out float retryAfter) && retryAfter > 0
+                    ? Mathf.Min(retryAfter, DefaultLimitCooldown) : DefaultLimitCooldown;
                 s.Cooldown(wait, "HTTP 429");
             }
             else if (code == 503) s.Cooldown(ServiceUnavailableCooldown, "HTTP 503");
@@ -179,6 +227,44 @@ namespace Fyp.Development.AI
             if (why != null) LastProblem = why;
             recheckRequested = true;
         }
+
+        // -- manual reconnect (Developer & Recovery panel) -------------------------------------
+
+        /// <summary>Manual reconnect: one /health warm-up check and, in Cloud mode with a code, one /auth/check.
+        /// Neither calls OpenAI or uses quota. Ignored while a check runs or during the cooldown. A confirmed quota
+        /// exhaustion is kept (health cannot prove quota); other feedback pauses are lifted so the next hint may try again.</summary>
+        public bool Reconnect()
+        {
+            if (stopping || Reconnecting || Now < reconnectReadyAt) return false;
+            reconnectReadyAt = Now + ReconnectCooldownSeconds;
+            offlineRetry = FirstOfflineRetrySeconds;
+            if (!QuotaExhausted) cooldownUntil = 0f;
+            FeedbackConfirmed = false;
+            StartCheck(true, "reconnect");
+            if (AIBackendConfig.RequiresParticipantCode && AIParticipantAccess.HasCode) authRoutine = StartCoroutine(AuthRoutine());
+            Changed?.Invoke(this);
+            return true;
+        }
+
+        IEnumerator AuthRoutine()
+        {
+            using (var request = AIParticipantAccess.CreateCurrentCodeCheck(20))
+            {
+                if (request == null) { authRoutine = null; yield break; }
+                activeAuth = request;
+                yield return request.SendWebRequest();
+                activeAuth = null;
+                if (stopping) { authRoutine = null; yield break; }
+                if (request.responseCode == 200) AIParticipantAccess.MarkAccepted();
+                else if (request.responseCode == 401) { AIParticipantAccess.MarkRejected(); NoteError("Access check: HTTP 401"); }
+                else NoteError("Access check: " + (request.responseCode > 0 ? "HTTP " + request.responseCode : request.result.ToString()));
+                // 429 (failed-attempt limit), 503 or network errors leave the code state unchanged.
+            }
+            authRoutine = null;
+            Changed?.Invoke(this);
+        }
+
+        void NoteError(string what) { LastError = what; LastErrorAt = DateTime.Now; }
 
         // -- health checks -------------------------------------------------------------------
 
@@ -193,6 +279,7 @@ namespace Fyp.Development.AI
         {
             var mode = AIBackendConfig.Mode;
             float started = Now, delay = FirstRetrySeconds;
+            attemptStartedAt = started;
             if (warmUp) SetState(AIBackendReachability.Waking, Service, why);
             while (true)
             {
@@ -209,12 +296,17 @@ namespace Fyp.Development.AI
                     active = null;
                     if (stopping) { routine = null; yield break; }
                     if (request.result == UnityWebRequest.Result.Success && TryParse(request.downloadHandler.text, out service)) ok = true;
-                    else LastProblem = request.responseCode > 0 ? "HTTP " + request.responseCode : request.result.ToString();
+                    else
+                    {
+                        LastProblem = request.responseCode > 0 ? "HTTP " + request.responseCode : request.result.ToString();
+                        NoteError("Health check: " + LastProblem);
+                    }
                 }
                 if (mode != AIBackendConfig.Mode) break; // mode switched mid-check; Update starts a fresh one
                 if (ok)
                 {
                     LastHealthSeconds = Now - sent;
+                    LastHealthAt = DateTime.Now;
                     offlineRetry = FirstOfflineRetrySeconds;
                     SetState(AIBackendReachability.Ready, service, null);
                     if (!hintedNoCode && AIBackendConfig.RequiresParticipantCode && !AIParticipantAccess.HasCode)
@@ -229,7 +321,7 @@ namespace Fyp.Development.AI
                     }
                     break;
                 }
-                if (!warmUp) { warmUp = true; started = Now; SetState(AIBackendReachability.Waking, Service, LastProblem); continue; }
+                if (!warmUp) { warmUp = true; started = attemptStartedAt = Now; SetState(AIBackendReachability.Waking, Service, LastProblem); continue; }
                 if (Now - started + delay >= AIBackendConfig.WarmUpBudgetSeconds)
                 {
                     SetState(AIBackendReachability.Offline, Service, LastProblem);
@@ -281,6 +373,7 @@ namespace Fyp.Development.AI
         {
             if (state == State && service == Service) return;
             State = state; Service = service;
+            if (state != AIBackendReachability.Ready) FeedbackConfirmed = false;
             string detail = state == AIBackendReachability.Ready ? $", AI {service.ToString().ToLowerInvariant()}" :
                 string.IsNullOrEmpty(why) ? "" : $" ({why})";
             Debug.Log($"AI backend [{Mode}]: {state}{detail}.");
@@ -337,13 +430,21 @@ namespace Fyp.Development.AI
             active = null;
         }
 
+        void AbortAuth()
+        {
+            if (activeAuth == null) return;
+            try { activeAuth.Abort(); activeAuth.Dispose(); } catch (Exception) { }
+            activeAuth = null;
+        }
+
         void Shutdown()
         {
             if (stopping) return;
             stopping = true;
             StopAllCoroutines();
-            routine = null;
+            routine = null; authRoutine = null;
             AbortActive();
+            AbortAuth();
         }
 
         void OnApplicationQuit() { Shutdown(); }
